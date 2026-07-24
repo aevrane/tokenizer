@@ -461,6 +461,45 @@ void RunMissingOptionalProjectExportTest()
         "Missing optional base export should not prevent tokenizer artifact construction.");
 }
 
+void RunRun3MandatoryCorpusForceIncludedTest()
+{
+    Mina::Tokenizer::TokenizerTrainingConfig config;
+    config.targetVocabSize = 512;
+    config.sampledSentenceCount = 1;
+
+    const std::filesystem::path fixtureRoot = GetFixtureRoot();
+    const std::filesystem::path tempRoot = MakeTempRoot("mina_tokenizer_run3_force_include_test");
+    const std::filesystem::path corpusRoot = tempRoot / "corpus";
+    CopyDirectoryRecursive(fixtureRoot / "corpus", corpusRoot);
+    WriteTextFile(
+        corpusRoot / "phase3_forced" / "confessions_tagged.txt",
+        "<|human|>\nmandatory confession text should be included without sampling.\n");
+    WriteTextFile(
+        corpusRoot / "phase3_forced" / "kevin_deegan_clean.txt",
+        "<|Kevin-Deegan|>\nmandatory Kevin text should be included without sampling.\n");
+    WriteTextFile(
+        corpusRoot / "phase3_forced" / "twain_communication.txt",
+        "<|Mark-Twain|>\nmandatory Twain letter text should be included without sampling.\n");
+    WriteTextFile(
+        corpusRoot / "phase3_forced" / "twain_prose.txt",
+        "mandatory Twain prose text should be included without sampling.\n");
+    WriteTextFile(
+        corpusRoot / "phase3_forced" / "twain_prose_labeled_from_original.txt",
+        "<|doc-start|>\n<|source:mark_twain_prose|>\n<|chapter:00001|> TEST\nmandatory labeled Twain prose text should be included without sampling.\n");
+    config.corpusTextRoot = corpusRoot;
+
+    const Mina::Tokenizer::TokenizerTrainer trainer;
+    const Mina::Tokenizer::TokenizerArtifacts artifacts = trainer.BuildArtifacts(
+        fixtureRoot,
+        fixtureRoot / "dataset",
+        config);
+
+    AssertTrue(artifacts.manifest.guaranteedTrainingTextCount >= 12,
+        "Run 3 mandatory Confessions, Kevin, and Twain corpus files should be guaranteed.");
+    AssertTrue(artifacts.reportText.find("guaranteed training texts included without sampling") != std::string::npos,
+        "Tokenizer report should expose guaranteed mandatory corpus inclusion.");
+}
+
 void RunSupplementalCorpusAlwaysIncludedTest()
 {
     Mina::Tokenizer::TokenizerTrainingConfig config;
@@ -629,6 +668,7 @@ int main()
         RunDeterministicArtifactTest();
         RunUnsupportedPromptExclusionTest();
         RunMissingOptionalProjectExportTest();
+        RunRun3MandatoryCorpusForceIncludedTest();
         RunSupplementalCorpusAlwaysIncludedTest();
         RunCorpusIndexReuseAndInvalidationTest();
         RunParquetIngestionResumeTest();

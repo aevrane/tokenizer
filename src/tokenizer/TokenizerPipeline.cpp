@@ -839,6 +839,15 @@ void AppendWeightedLine(
     }
 }
 
+bool IsRun3MandatoryCorpusText(const std::string& relativePath)
+{
+    return relativePath == "phase3_forced/confessions_tagged.txt"
+        || relativePath == "phase3_forced/kevin_deegan_clean.txt"
+        || relativePath == "phase3_forced/twain_communication.txt"
+        || relativePath == "phase3_forced/twain_prose.txt"
+        || relativePath == "phase3_forced/twain_prose_labeled_from_original.txt";
+}
+
 CorpusIndexData ScanCorpusIndexData(
     const std::filesystem::path& corpusTextRoot,
     const std::vector<CorpusDiscoveryEntry>& corpusTextFiles,
@@ -853,8 +862,9 @@ CorpusIndexData ScanCorpusIndexData(
 
     for (const CorpusDiscoveryEntry& discoveredFile : corpusTextFiles)
     {
-        const bool isSupplementalCorpusText = discoveredFile.supplemental;
         const std::string& relativePath = discoveredFile.relativePath;
+        const bool isSupplementalCorpusText =
+            discoveredFile.supplemental || IsRun3MandatoryCorpusText(relativePath);
         if (reporter != nullptr)
         {
             reporter->ScanUpdate(
@@ -920,7 +930,7 @@ CorpusIndexData ScanCorpusIndexData(
         entry.source.characterCount = characterCount;
         entry.source.checksum = "sha256:" + Sha256FileHex(discoveredFile.absolutePath);
         entry.source.note = isSupplementalCorpusText
-            ? "Supplemental tokenizer corpus text placed beside the exported Parquet shards."
+            ? "Guaranteed tokenizer corpus text included without sampling."
             : "Tokenizer-ready corpus shard exported from the Parquet ingestion pipeline.";
         entry.fileSize = discoveredFile.fileSize;
         entry.lastWriteTicks = discoveredFile.lastWriteTicks;
