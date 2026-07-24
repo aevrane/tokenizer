@@ -208,16 +208,21 @@ if ($ForceRescan) {
 }
 
 Write-StatusLine -Message "starting Release tokenizer_train_tool" -Percent 10
+$runStartedAt = Get-Date
 $process = Start-Process -FilePath $releaseExe -ArgumentList $args -WorkingDirectory $TokenizerRepo -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -NoNewWindow -PassThru
 
 while (-not $process.HasExited) {
     Start-Sleep -Seconds $StatusEverySeconds
     $progress = Read-ProgressJson -Path $progressPath
     $percent = Convert-ProgressToPercent -Progress $progress
+    $elapsed = New-TimeSpan -Start $runStartedAt -End (Get-Date)
+    $elapsedText = "{0:hh\\:mm\\:ss}" -f $elapsed
     if ($null -eq $progress) {
-        Write-StatusLine -Message "waiting for progress file at $progressPath" -Percent $percent
+        Write-StatusLine -Message "elapsed=$elapsedText waiting for progress file at $progressPath" -Percent $percent
+    } elseif ($progress.phase -eq "sentencepiece_training") {
+        Write-StatusLine -Message ("SentencePiece heartbeat elapsed={0} status={1} selected_input_lines={2} trainer_last_update={3}" -f $elapsedText, $progress.status, $progress.selected_lines, $progress.last_update) -Percent $percent
     } else {
-        Write-StatusLine -Message ("status={0} phase={1} files={2}/{3} lines={4} selected={5} current={6}" -f $progress.status, $progress.phase, $progress.files_processed, $progress.total_files, $progress.lines_scanned, $progress.selected_lines, $progress.current_file) -Percent $percent
+        Write-StatusLine -Message ("elapsed={0} status={1} phase={2} files={3}/{4} lines={5} selected={6} current={7}" -f $elapsedText, $progress.status, $progress.phase, $progress.files_processed, $progress.total_files, $progress.lines_scanned, $progress.selected_lines, $progress.current_file) -Percent $percent
     }
 }
 
