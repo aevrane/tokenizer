@@ -10,7 +10,8 @@ param(
     [int]$SampledSentenceCount = 5000000,
     [int]$ProgressEveryLines = 250000,
     [int]$StatusEverySeconds = 30,
-    [switch]$ForceRescan
+    [switch]$ForceRescan,
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
@@ -206,17 +207,34 @@ $args = @(
 if ($ForceRescan) {
     $args += "--force-rescan"
 }
+if ($DryRun) {
+    $args += "--dry-run"
+}
 
 Write-StatusLine -Message "starting Release tokenizer_train_tool" -Percent 10
 $runStartedAt = Get-Date
-$process = Start-Process -FilePath $releaseExe -ArgumentList $args -WorkingDirectory $TokenizerRepo -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -NoNewWindow -PassThru
+$trainerJob = Start-Job -ScriptBlock {
+    param(
+        [string]$Exe,
+        [string[]]$ToolArgs,
+        [string]$WorkingDirectory,
+        [string]$PathValue,
+        [string]$StdoutPath,
+        [string]$StderrPath
+    )
 
-while (-not $process.HasExited) {
+    Set-Location -LiteralPath $WorkingDirectory
+    $env:PATH = $PathValue
+    & $Exe @ToolArgs > $StdoutPath 2> $StderrPath
+    [pscustomobject]@{ ExitCode = $LASTEXITCODE }
+} -ArgumentList $releaseExe, $args, $TokenizerRepo, $env:PATH, $stdoutLog, $stderrLog
+
+while ($trainerJob.State -eq "Running") {
     Start-Sleep -Seconds $StatusEverySeconds
     $progress = Read-ProgressJson -Path $progressPath
     $percent = Convert-ProgressToPercent -Progress $progress
     $elapsed = New-TimeSpan -Start $runStartedAt -End (Get-Date)
-    $elapsedText = "{0:hh\\:mm\\:ss}" -f $elapsed
+    $elapsedText = $elapsed.ToString("hh\:mm\:ss")
     if ($null -eq $progress) {
         Write-StatusLine -Message "elapsed=$elapsedText waiting for progress file at $progressPath" -Percent $percent
     } elseif ($progress.phase -eq "sentencepiece_training") {
@@ -226,9 +244,10 @@ while (-not $process.HasExited) {
     }
 }
 
-$process.WaitForExit()
+$jobResult = Receive-Job -Job $trainerJob -Wait
+Remove-Job -Job $trainerJob
 $finalProgress = Read-ProgressJson -Path $progressPath
-$exitCode = $process.ExitCode
+$exitCode = if ($null -ne $jobResult) { [int]$jobResult[-1].ExitCode } else { 1 }
 if ($null -eq $exitCode) {
     $exitCode = 1
 }
