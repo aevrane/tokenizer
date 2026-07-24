@@ -429,6 +429,38 @@ void RunUnsupportedPromptExclusionTest()
         "Small supervised prompts for code/math-heavy requests should not cause the selected training input to be empty.");
 }
 
+void RunMissingOptionalProjectExportTest()
+{
+    Mina::Tokenizer::TokenizerTrainingConfig config;
+    config.targetVocabSize = 512;
+
+    const std::filesystem::path fixtureRoot = GetFixtureRoot();
+    const std::filesystem::path tempRoot = MakeTempRoot("mina_tokenizer_missing_export_test");
+    CopyDirectoryRecursive(fixtureRoot, tempRoot);
+    std::filesystem::remove(tempRoot / "exports" / "base_training" / "base_training.jsonl");
+    config.corpusTextRoot = tempRoot / "corpus";
+
+    const Mina::Tokenizer::TokenizerTrainer trainer;
+    const Mina::Tokenizer::TokenizerArtifacts artifacts = trainer.BuildArtifacts(
+        tempRoot,
+        tempRoot / "dataset",
+        config);
+
+    const auto baseSource = std::find_if(
+        artifacts.manifest.sourceFiles.begin(),
+        artifacts.manifest.sourceFiles.end(),
+        [](const Mina::Tokenizer::TokenizerSourceFile& source)
+        {
+            return source.relativePath == "exports/base_training/base_training.jsonl";
+        });
+    AssertTrue(baseSource != artifacts.manifest.sourceFiles.end(), "Expected missing base export source entry.");
+    AssertTrue(!baseSource->includedInTraining, "Missing optional project export should not be included in training.");
+    AssertTrue(baseSource->note.find("skipped") != std::string::npos,
+        "Missing optional project export should be recorded as skipped.");
+    AssertTrue(artifacts.manifest.trainingTextCount > 0,
+        "Missing optional base export should not prevent tokenizer artifact construction.");
+}
+
 void RunSupplementalCorpusAlwaysIncludedTest()
 {
     Mina::Tokenizer::TokenizerTrainingConfig config;
@@ -596,6 +628,7 @@ int main()
         RunEncodeDecodeRoundTripTest();
         RunDeterministicArtifactTest();
         RunUnsupportedPromptExclusionTest();
+        RunMissingOptionalProjectExportTest();
         RunSupplementalCorpusAlwaysIncludedTest();
         RunCorpusIndexReuseAndInvalidationTest();
         RunParquetIngestionResumeTest();

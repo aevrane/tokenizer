@@ -1084,6 +1084,24 @@ BuiltCorpus BuildCorpus(
     for (const ExportRule& rule : exportRules)
     {
         const std::filesystem::path exportPath = sourceRepoRoot / rule.relativePath;
+        if (!std::filesystem::exists(exportPath))
+        {
+            TokenizerSourceFile source;
+            source.relativePath = rule.relativePath;
+            source.kind = rule.kind;
+            source.includedInTraining = false;
+            source.checksum = MakeChecksum(std::string());
+            source.note = "Optional project export was not present and was skipped: " + rule.note;
+            corpus.sourceFiles.push_back(source);
+            if (reporter != nullptr)
+            {
+                reporter->Phase(
+                    "project_exports",
+                    "Skipping missing optional project export: " + exportPath.string());
+            }
+            continue;
+        }
+
         const std::string exportText = ReadFile(exportPath);
         const std::vector<std::string> lines = SplitLines(exportText);
         std::size_t recordCount = 0;
