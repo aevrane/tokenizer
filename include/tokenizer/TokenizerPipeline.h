@@ -72,7 +72,7 @@ struct TokenizerManifest
     std::string tokenizerId = "shared-shell-tokenizer";
     std::string tokenizerVersion = "tokenizer-v0001";
     std::string tokenizerType = "sentencepiece_bpe_v1";
-    std::string normalizerName = "english_project_v1";
+    std::string normalizerName = "run3_style_preserving_v1";
     std::size_t requestedVocabSize = 32000;
     std::size_t learnedVocabSize = 0;
     std::size_t specialTokenCount = 0;

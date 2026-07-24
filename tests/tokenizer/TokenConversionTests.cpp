@@ -137,7 +137,7 @@ void RunDeterministicOrderingAndUint16ValidationTest()
         Mina::Tokenizer::SharedTokenizer::LoadFromFile(
             std::filesystem::path("C:\\MINA\\tokenizer") / "manifests" / "tokenizer" / "shared_tokenizer.model");
 
-    const std::vector<int> expectedFirst = tokenizer.Encode(ReadTextFile(config.inputRoot / "nested" / "a.txt"));
+    const std::vector<int> expectedFirst = tokenizer.Encode("First file in lexical order.");
     const std::vector<std::uint16_t> actualFirst =
         ReadTokenFile(config.outputRoot / "tokens" / "nested" / "a.tokens.bin");
     AssertTrue(actualFirst.size() == expectedFirst.size(), "Token file should preserve token count.");

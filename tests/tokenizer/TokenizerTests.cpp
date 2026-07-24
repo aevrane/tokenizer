@@ -367,6 +367,20 @@ void RunEncodeDecodeRoundTripTest()
     AssertTrue(decoded == Mina::Tokenizer::NormalizeForTokenizer(sample), "Tokenizer decode should round-trip normalized text.");
 }
 
+void RunStylePreservingNormalizerTest()
+{
+    const std::string sample =
+        "\xEF\xBB\xBF  Curly \xE2\x80\x9C" "quotes" "\xE2\x80\x9D"
+        "\tand" "\xE2\x80\x94" "dash\r\n\r\nNext  line" "\xE2\x80\xA6" "  ";
+    const std::string expected =
+        "  Curly \xE2\x80\x9C" "quotes" "\xE2\x80\x9D"
+        "\tand" "\xE2\x80\x94" "dash\n\nNext  line" "\xE2\x80\xA6" "  ";
+
+    AssertTrue(
+        Mina::Tokenizer::NormalizeForTokenizer(sample) == expected,
+        "Run 3 normalizer should preserve stylistic punctuation, tabs, repeated newlines, and spaces.");
+}
+
 void RunDeterministicArtifactTest()
 {
     Mina::Tokenizer::TokenizerTrainingConfig config;
@@ -578,6 +592,7 @@ int main()
         RunTrainingFixtureTest();
         RunRun3SpecialTokenTaxonomyTest();
         RunRun3SpecialTokenAtomicRoundTripTest();
+        RunStylePreservingNormalizerTest();
         RunEncodeDecodeRoundTripTest();
         RunDeterministicArtifactTest();
         RunUnsupportedPromptExclusionTest();

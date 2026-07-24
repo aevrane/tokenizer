@@ -1,6 +1,5 @@
 #include "tokenizer/SharedTokenizer.h"
 
-#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -163,68 +162,7 @@ std::string NormalizeForTokenizer(const std::string& input)
 
     normalized = ReplaceAll(normalized, "\r\n", "\n");
     normalized = ReplaceAll(normalized, "\r", "\n");
-    normalized = ReplaceAll(normalized, "\t", " ");
-    normalized = ReplaceAll(normalized, "\xE2\x80\x98", "'");
-    normalized = ReplaceAll(normalized, "\xE2\x80\x99", "'");
-    normalized = ReplaceAll(normalized, "\xE2\x80\x9C", "\"");
-    normalized = ReplaceAll(normalized, "\xE2\x80\x9D", "\"");
-    normalized = ReplaceAll(normalized, "\xE2\x80\x93", "-");
-    normalized = ReplaceAll(normalized, "\xE2\x80\x94", " - ");
-    normalized = ReplaceAll(normalized, "\xE2\x80\xA6", "...");
-
-    std::string collapsed;
-    collapsed.reserve(normalized.size());
-
-    bool previousSpace = false;
-    bool previousNewline = false;
-
-    for (char character : normalized)
-    {
-        if (character == '\n')
-        {
-            while (!collapsed.empty() && collapsed.back() == ' ')
-            {
-                collapsed.pop_back();
-            }
-
-            if (!previousNewline)
-            {
-                collapsed.push_back('\n');
-            }
-
-            previousSpace = false;
-            previousNewline = true;
-            continue;
-        }
-
-        if (std::isspace(static_cast<unsigned char>(character)) != 0)
-        {
-            if (!previousSpace && !previousNewline)
-            {
-                collapsed.push_back(' ');
-                previousSpace = true;
-            }
-
-            continue;
-        }
-
-        collapsed.push_back(character);
-        previousSpace = false;
-        previousNewline = false;
-    }
-
-    while (!collapsed.empty() && (collapsed.back() == ' ' || collapsed.back() == '\n'))
-    {
-        collapsed.pop_back();
-    }
-
-    std::size_t first = 0;
-    while (first < collapsed.size() && (collapsed[first] == ' ' || collapsed[first] == '\n'))
-    {
-        ++first;
-    }
-
-    return collapsed.substr(first);
+    return normalized;
 }
 
 struct SharedTokenizer::Impl
@@ -278,7 +216,7 @@ SharedTokenizer SharedTokenizer::LoadFromString(const std::string& serializedMod
     SharedTokenizer tokenizer;
     tokenizer.serializedModel = serializedModel;
     tokenizer.tokenizerType = "sentencepiece_bpe_v1";
-    tokenizer.normalizerName = "english_project_v1";
+    tokenizer.normalizerName = "run3_style_preserving_v1";
     tokenizer.specialTokenIds = BuildSpecialTokenIds(impl->processor);
     tokenizer.tokens = BuildTokenDefinitions(impl->processor);
     tokenizer.impl = std::move(impl);
@@ -409,7 +347,7 @@ SharedTokenizer SharedTokenizer::LoadLegacyTextModel(const std::string& serializ
     std::istringstream stream(serializedLegacyModel);
     std::string line;
     std::string tokenizerType = "byte_bpe_v1";
-    std::string normalizerName = "english_project_v1";
+    std::string normalizerName = "run3_style_preserving_v1";
     std::vector<TokenDefinition> legacyTokens;
     std::map<std::string, int> legacySpecialTokenIds;
 

@@ -117,9 +117,9 @@ The current normalizer would therefore flatten tens of thousands of
 style-bearing punctuation and layout events in the mandatory Twain corpus and
 thousands in Confessions.
 
-### Recommendation requiring Ryan’s decision
+### Approved normalizer decision
 
-Use a new `run3_style_preserving_v1` normalizer with only:
+Ryan approved `run3_style_preserving_v1` with only:
 
 1. UTF-8 BOM removal.
 2. CRLF and bare-CR canonicalization to LF.
@@ -129,9 +129,17 @@ en/em dashes, Unicode ellipses, degree signs, and all other valid UTF-8
 characters exactly. Keep SentencePiece’s internal normalizer set to identity,
 with whitespace removal disabled and byte fallback enabled.
 
-This recommendation has not been activated. Ryan must approve or amend it
-before tokenizer training begins. Its exact rules will then be serialized,
+This recommendation is now activated. Its exact rules are serialized,
 SHA-256 hashed, and included in the content-derived v2 identity.
+
+The original Twain source for adding section labels is:
+
+`C:\Sources\SecondBrain\02_Projects\Data-Digestion\Raw-Documents\Mark-Twain.txt`
+
+The Release training wrapper emits `twain_prose_labeled_from_original.txt`
+into the prepared Run 3 corpus root with explicit `<|doc-start|>`,
+`<|source:mark_twain_prose|>`, and `<|chapter:NNNNN|>` labels when
+heading-like source lines are encountered.
 
 ## Provenance and byte order
 
@@ -146,9 +154,8 @@ SHA-256 hashed, and included in the content-derived v2 identity.
 
 ## Open gates
 
-1. Ryan must approve or amend `run3_style_preserving_v1`.
-2. A chapter/essay boundary source is required for `twain_prose.txt`.
-3. After those decisions, document-boundary conversion and its five-document
-   cross-source validation must be completed.
-4. Only then may the tokenizer be trained and validated.
-5. Stage 0 acceptance remains a separate task and must not begin here.
+1. Validate the prepared combined corpus root before the real run.
+2. Only run the real tokenizer training with the Release configuration.
+3. After training, complete document-boundary and five-document cross-source
+   validation against the `tokenizer-v0002-*` artifact.
+4. Stage 0 acceptance remains a separate task and must not begin here.
