@@ -76,6 +76,8 @@ struct TokenizerManifest
     std::size_t requestedVocabSize = 32000;
     std::size_t learnedVocabSize = 0;
     std::size_t specialTokenCount = 0;
+    std::size_t architecturalSpecialTokenCount = 0;
+    std::size_t nonSpecialPieceBudget = 0;
     std::size_t trainingTextCount = 0;
     std::size_t scannedTrainingTextCount = 0;
     std::size_t guaranteedTrainingTextCount = 0;
@@ -89,6 +91,13 @@ struct TokenizerManifest
     double averageCharactersPerToken = 0.0;
     double averageHeldOutTokensPerExample = 0.0;
     double averageHeldOutCharactersPerToken = 0.0;
+    std::string modelSha256;
+    std::string vocabularySha256;
+    std::string configSha256;
+    std::string normalizerSha256;
+    std::string tokenMapSha256;
+    std::string versionDerivationSha256;
+    std::string combinedSourceManifestSha256;
     std::map<std::string, int> specialTokenIds;
     std::vector<TokenizerSourceFile> sourceFiles;
 };
@@ -100,6 +109,8 @@ struct TokenizerArtifacts
     std::string modelText;
     std::string vocabText;
     std::string configText;
+    std::string normalizerText;
+    std::string tokenMapText;
     std::string manifestText;
     std::string reportText;
     std::string samplesText;

@@ -9,6 +9,7 @@
 #endif
 
 #include "tokenizer/TokenizerPipeline.h"
+#include "tokenizer/SpecialTokenTaxonomy.h"
 
 namespace
 {
@@ -336,6 +337,7 @@ int main(int argc, char** argv)
         }
 
         Mina::Tokenizer::TokenizerTrainingConfig config;
+        config.specialTokens = Mina::Tokenizer::GetRun3ArchitecturalTokens();
         config.targetVocabSize = vocabSize;
         config.sampledSentenceCount = sampledSentenceCount;
         config.maxPieceLength = maxPieceLength;

@@ -1,4 +1,5 @@
 #include "tokenizer/ParquetCorpusIngestion.h"
+#include "tokenizer/StrongHash.h"
 
 #include <algorithm>
 #include <atomic>
@@ -107,16 +108,7 @@ struct LoggedFileRecord
 
 std::string MakeChecksum(const std::string& value)
 {
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (unsigned char byte : value)
-    {
-        hash ^= static_cast<std::uint64_t>(byte);
-        hash *= 1099511628211ULL;
-    }
-
-    std::ostringstream stream;
-    stream << "fnv1a64:" << std::hex << hash;
-    return stream.str();
+    return "sha256:" + Sha256Hex(value);
 }
 
 std::string QuoteJson(const std::string& value)

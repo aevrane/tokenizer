@@ -19,6 +19,8 @@
 #include <unordered_map>
 
 #include "sentencepiece_trainer.h"
+#include "tokenizer/SpecialTokenTaxonomy.h"
+#include "tokenizer/StrongHash.h"
 
 namespace Mina::Tokenizer
 {
@@ -112,16 +114,7 @@ std::string CurrentTimestamp()
 
 std::string MakeChecksum(const std::string& value)
 {
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (unsigned char byte : value)
-    {
-        hash ^= static_cast<std::uint64_t>(byte);
-        hash *= 1099511628211ULL;
-    }
-
-    std::ostringstream stream;
-    stream << "fnv1a64:" << std::hex << hash;
-    return stream.str();
+    return "sha256:" + Sha256Hex(value);
 }
 
 std::vector<std::string> SplitTabs(const std::string& line)
@@ -554,9 +547,9 @@ void WriteCorpusIndexFile(
         throw std::runtime_error("Unable to write corpus index: " + indexPath.string());
     }
 
-    stream << "# MINA_TOKENIZER_CORPUS_INDEX_V1\n";
+    stream << "# MINA_TOKENIZER_CORPUS_INDEX_V2\n";
     stream << "# corpus_root\t" << corpusTextRoot.generic_string() << "\n";
-    stream << "relative_path\tkind\trecord_count\ttext_count\tcharacter_count\tchecksum\tfile_size\tlast_write_ticks\tnote\n";
+    stream << "relative_path\tkind\trecord_count\ttext_count\tcharacter_count\tsha256\tfile_size\tlast_write_ticks\tnote\n";
 
     for (const CorpusIndexEntry& entry : data.entries)
     {
@@ -598,7 +591,7 @@ bool TryLoadCorpusIndexFile(
     }
 
     std::string line;
-    if (!std::getline(stream, line) || line != "# MINA_TOKENIZER_CORPUS_INDEX_V1")
+    if (!std::getline(stream, line) || line != "# MINA_TOKENIZER_CORPUS_INDEX_V2")
     {
         reason = "Corpus index format header is missing or unsupported.";
         return false;
@@ -618,7 +611,7 @@ bool TryLoadCorpusIndexFile(
     }
 
     if (!std::getline(stream, line)
-        || line != "relative_path\tkind\trecord_count\ttext_count\tcharacter_count\tchecksum\tfile_size\tlast_write_ticks\tnote")
+        || line != "relative_path\tkind\trecord_count\ttext_count\tcharacter_count\tsha256\tfile_size\tlast_write_ticks\tnote")
     {
         reason = "Corpus index column header is missing or unsupported.";
         return false;
@@ -878,16 +871,6 @@ CorpusIndexData ScanCorpusIndexData(
             throw std::runtime_error("Unable to open tokenizer corpus text file: " + discoveredFile.absolutePath.string());
         }
 
-        std::uint64_t checksum = 1469598103934665603ULL;
-        auto UpdateChecksum = [&checksum](const std::string& value)
-        {
-            for (unsigned char byte : value)
-            {
-                checksum ^= static_cast<std::uint64_t>(byte);
-                checksum *= 1099511628211ULL;
-            }
-        };
-
         std::size_t recordCount = 0;
         std::size_t includedCount = 0;
         std::size_t characterCount = 0;
@@ -900,8 +883,6 @@ CorpusIndexData ScanCorpusIndexData(
                 rawLine.pop_back();
             }
 
-            UpdateChecksum(rawLine);
-            UpdateChecksum("\n");
             ++recordCount;
             ++scannedCorpusLines;
 
@@ -928,9 +909,6 @@ CorpusIndexData ScanCorpusIndexData(
             }
         }
 
-        std::ostringstream checksumStream;
-        checksumStream << "fnv1a64:" << std::hex << checksum;
-
         CorpusIndexEntry entry;
         entry.source.relativePath = relativePath;
         entry.source.kind = isSupplementalCorpusText
@@ -940,7 +918,7 @@ CorpusIndexData ScanCorpusIndexData(
         entry.source.recordCount = recordCount;
         entry.source.textCount = includedCount;
         entry.source.characterCount = characterCount;
-        entry.source.checksum = checksumStream.str();
+        entry.source.checksum = "sha256:" + Sha256FileHex(discoveredFile.absolutePath);
         entry.source.note = isSupplementalCorpusText
             ? "Supplemental tokenizer corpus text placed beside the exported Parquet shards."
             : "Tokenizer-ready corpus shard exported from the Parquet ingestion pipeline.";
@@ -1371,7 +1349,7 @@ SentencePieceTrainingResult TrainSentencePieceModel(
             "Sampled input is ready. Starting SentencePiece training on the bounded corpus.");
     }
 
-    const std::unordered_map<std::string, std::string> trainingArgs = {
+    std::unordered_map<std::string, std::string> trainingArgs = {
         {"input", sampledInputPath.string()},
         {"model_type", "bpe"},
         {"vocab_size", std::to_string(config.targetVocabSize)},
@@ -1394,6 +1372,31 @@ SentencePieceTrainingResult TrainSentencePieceModel(
         {"minloglevel", std::to_string(config.sentencePieceMinLogLevel)},
         {"shuffle_input_sentence", "false"}
     };
+    std::vector<std::string> userDefinedSymbols;
+    for (const std::string& token : config.specialTokens)
+    {
+        if (token != "<unk>" && token != "<bos>" && token != "<eos>" && token != "<pad>")
+        {
+            userDefinedSymbols.push_back(token);
+        }
+    }
+    if (!userDefinedSymbols.empty())
+    {
+        std::ostringstream symbols;
+        for (std::size_t index = 0; index < userDefinedSymbols.size(); ++index)
+        {
+            if (index > 0)
+            {
+                symbols << ',';
+            }
+            symbols << userDefinedSymbols[index];
+        }
+        trainingArgs.emplace("user_defined_symbols", symbols.str());
+    }
+    if (config.specialTokens == GetRun3ArchitecturalTokens())
+    {
+        trainingArgs.emplace("add_dummy_prefix", "false");
+    }
 
     std::atomic<bool> keepHeartbeat = true;
     std::thread heartbeatThread;
@@ -1477,7 +1480,7 @@ std::string BuildConfigJson(const TokenizerTrainingConfig& config)
     std::ostringstream stream;
     stream << "{\n";
     stream << "  \"tokenizer_id\": \"shared-shell-tokenizer\",\n";
-    stream << "  \"tokenizer_version\": \"tokenizer-v0001\",\n";
+    stream << "  \"tokenizer_version_scheme\": \"tokenizer-v0002-{sha256-prefix}\",\n";
     stream << "  \"tokenizer_type\": \"sentencepiece_bpe_v1\",\n";
     stream << "  \"trainer_backend\": \"sentencepiece\",\n";
     stream << "  \"normalizer\": \"english_project_v1\",\n";
@@ -1515,11 +1518,93 @@ std::string BuildConfigJson(const TokenizerTrainingConfig& config)
     stream << "    \"character_coverage\": 1.0,\n";
     stream << "    \"normalization_rule_name\": \"identity\",\n";
     stream << "    \"remove_extra_whitespaces\": false,\n";
+    stream << "    \"add_dummy_prefix\": "
+           << (config.specialTokens == GetRun3ArchitecturalTokens() ? "false" : "true") << ",\n";
     stream << "    \"byte_fallback\": true,\n";
     stream << "    \"hard_vocab_limit\": false,\n";
     stream << "    \"max_sentence_length\": " << config.maxSentenceLength << "\n";
     stream << "  }\n";
     stream << "}\n";
+    return stream.str();
+}
+
+std::string BuildNormalizerRulesJson()
+{
+    std::ostringstream stream;
+    stream << "{\n";
+    stream << "  \"normalizer_name\": \"english_project_v1\",\n";
+    stream << "  \"status\": \"pending_ryan_run3_decision\",\n";
+    stream << "  \"operations_in_order\": [\n";
+    stream << "    {\"operation\": \"strip_utf8_bom\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"normalize_crlf_and_cr_to_lf\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"tab_to_ascii_space\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"curly_single_quotes_to_ascii\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"curly_double_quotes_to_ascii\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"en_dash_to_hyphen\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"em_dash_to_space_hyphen_space\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"unicode_ellipsis_to_three_periods\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"collapse_horizontal_whitespace\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"collapse_repeated_newlines\", \"enabled\": true},\n";
+    stream << "    {\"operation\": \"trim_leading_and_trailing_whitespace\", \"enabled\": true}\n";
+    stream << "  ]\n";
+    stream << "}\n";
+    return stream.str();
+}
+
+void ValidateRun3SpecialTokenIds(const SharedTokenizer& tokenizer)
+{
+    const std::map<std::string, int>& actual = tokenizer.GetSpecialTokenIds();
+    const std::vector<std::string>& controls = GetRun3ControlTokens();
+    const std::vector<std::string>& architectural = GetRun3ArchitecturalTokens();
+
+    for (std::size_t index = 0; index < controls.size(); ++index)
+    {
+        const auto it = actual.find(controls[index]);
+        if (it == actual.end() || it->second != static_cast<int>(index))
+        {
+            throw std::runtime_error(
+                "Run 3 control-token ID mismatch for " + controls[index]
+                + ": expected " + std::to_string(index));
+        }
+    }
+
+    for (std::size_t index = 0; index < architectural.size(); ++index)
+    {
+        const int expectedId = static_cast<int>(RUN3_CONTROL_TOKEN_COUNT + index);
+        const auto it = actual.find(architectural[index]);
+        if (it == actual.end() || it->second != expectedId)
+        {
+            throw std::runtime_error(
+                "Run 3 architectural token ID mismatch for " + architectural[index]
+                + ": expected " + std::to_string(expectedId));
+        }
+    }
+}
+
+std::string BuildCanonicalTokenMap(const SharedTokenizer& tokenizer)
+{
+    ValidateRun3SpecialTokenIds(tokenizer);
+    std::ostringstream stream;
+    stream << "# MINA_RUN3_CANONICAL_SPECIAL_TOKEN_MAP_V1\n";
+    stream << "# total_vocab_size\t" << RUN3_TOTAL_VOCAB_SIZE << "\n";
+    stream << "# control_token_count\t" << RUN3_CONTROL_TOKEN_COUNT << "\n";
+    stream << "# architectural_token_count\t" << RUN3_ARCHITECTURAL_TOKEN_COUNT << "\n";
+    stream << "# total_special_token_count\t" << RUN3_TOTAL_SPECIAL_TOKEN_COUNT << "\n";
+    stream << "# non_special_piece_budget\t" << RUN3_NON_SPECIAL_PIECE_BUDGET << "\n";
+    stream << "id\tcategory\tname\n";
+
+    const std::map<std::string, int>& ids = tokenizer.GetSpecialTokenIds();
+    for (const std::string& token : GetRun3ControlTokens())
+    {
+        stream << ids.at(token) << "\tSentencePiece Control\t" << token << "\n";
+    }
+    for (const SpecialTokenCategory& category : GetRun3ArchitecturalTokenCategories())
+    {
+        for (const std::string& token : category.tokens)
+        {
+            stream << ids.at(token) << '\t' << category.name << '\t' << token << "\n";
+        }
+    }
     return stream.str();
 }
 
@@ -1534,6 +1619,18 @@ std::string BuildManifestJson(const TokenizerManifest& manifest)
     stream << "  \"requested_vocab_size\": " << manifest.requestedVocabSize << ",\n";
     stream << "  \"learned_vocab_size\": " << manifest.learnedVocabSize << ",\n";
     stream << "  \"special_token_count\": " << manifest.specialTokenCount << ",\n";
+    stream << "  \"architectural_special_token_count\": " << manifest.architecturalSpecialTokenCount << ",\n";
+    stream << "  \"non_special_piece_budget\": " << manifest.nonSpecialPieceBudget << ",\n";
+    stream << "  \"hashes\": {\n";
+    stream << "    \"model_sha256\": " << QuoteJson(manifest.modelSha256) << ",\n";
+    stream << "    \"vocabulary_sha256\": " << QuoteJson(manifest.vocabularySha256) << ",\n";
+    stream << "    \"config_sha256\": " << QuoteJson(manifest.configSha256) << ",\n";
+    stream << "    \"normalizer_sha256\": " << QuoteJson(manifest.normalizerSha256) << ",\n";
+    stream << "    \"canonical_token_map_sha256\": " << QuoteJson(manifest.tokenMapSha256) << ",\n";
+    stream << "    \"version_derivation_sha256\": " << QuoteJson(manifest.versionDerivationSha256) << ",\n";
+    stream << "    \"combined_source_manifest_sha256\": "
+           << QuoteJson(manifest.combinedSourceManifestSha256) << "\n";
+    stream << "  },\n";
     stream << "  \"training_text_count\": " << manifest.trainingTextCount << ",\n";
     stream << "  \"scanned_training_text_count\": " << manifest.scannedTrainingTextCount << ",\n";
     stream << "  \"guaranteed_training_text_count\": " << manifest.guaranteedTrainingTextCount << ",\n";
@@ -1790,6 +1887,10 @@ TokenizerArtifacts TokenizerTrainer::BuildArtifacts(
         }
         const SentencePieceTrainingResult trainingResult = TrainSentencePieceModel(corpus, config, reporter.get());
         const SharedTokenizer tokenizer = SharedTokenizer::LoadFromString(trainingResult.serializedModel);
+        if (config.specialTokens == GetRun3ArchitecturalTokens())
+        {
+            ValidateRun3SpecialTokenIds(tokenizer);
+        }
 
         TokenizerManifest manifest;
         manifest.tokenizerType = tokenizer.GetTokenizerType();
@@ -1797,6 +1898,14 @@ TokenizerArtifacts TokenizerTrainer::BuildArtifacts(
         manifest.requestedVocabSize = config.targetVocabSize;
         manifest.learnedVocabSize = tokenizer.GetVocabSize();
         manifest.specialTokenCount = tokenizer.GetSpecialTokenIds().size();
+        manifest.architecturalSpecialTokenCount =
+            config.specialTokens == GetRun3ArchitecturalTokens()
+                ? RUN3_ARCHITECTURAL_TOKEN_COUNT
+                : 0;
+        manifest.nonSpecialPieceBudget =
+            config.targetVocabSize > manifest.specialTokenCount
+                ? config.targetVocabSize - manifest.specialTokenCount
+                : 0;
         manifest.trainingTextCount = trainingResult.selectedLines;
         manifest.scannedTrainingTextCount = corpus.trainingTextCount;
         manifest.guaranteedTrainingTextCount = corpus.guaranteedTrainingTextCount;
@@ -1838,10 +1947,35 @@ TokenizerArtifacts TokenizerTrainer::BuildArtifacts(
 
         TokenizerArtifacts artifacts;
         artifacts.tokenizer = tokenizer;
-        artifacts.manifest = manifest;
         artifacts.modelText = trainingResult.serializedModel;
         artifacts.vocabText = tokenizer.SerializeVocab();
         artifacts.configText = BuildConfigJson(config);
+        artifacts.normalizerText = BuildNormalizerRulesJson();
+        if (config.specialTokens == GetRun3ArchitecturalTokens())
+        {
+            artifacts.tokenMapText = BuildCanonicalTokenMap(tokenizer);
+        }
+        manifest.modelSha256 = Sha256Hex(artifacts.modelText);
+        manifest.vocabularySha256 = Sha256Hex(artifacts.vocabText);
+        manifest.configSha256 = Sha256Hex(artifacts.configText);
+        manifest.normalizerSha256 = Sha256Hex(artifacts.normalizerText);
+        manifest.tokenMapSha256 = Sha256Hex(artifacts.tokenMapText);
+        std::ostringstream sourceIdentity;
+        for (const TokenizerSourceFile& source : manifest.sourceFiles)
+        {
+            sourceIdentity << source.relativePath << '\t' << source.checksum << '\n';
+        }
+        manifest.combinedSourceManifestSha256 = Sha256Hex(sourceIdentity.str());
+        const std::string versionIdentity =
+            "model\t" + manifest.modelSha256 + "\n"
+            + "vocabulary\t" + manifest.vocabularySha256 + "\n"
+            + "config\t" + manifest.configSha256 + "\n"
+            + "normalizer\t" + manifest.normalizerSha256 + "\n"
+            + "token_map\t" + manifest.tokenMapSha256 + "\n";
+        manifest.versionDerivationSha256 = Sha256Hex(versionIdentity);
+        manifest.tokenizerVersion =
+            "tokenizer-v0002-" + manifest.versionDerivationSha256.substr(0, 8);
+        artifacts.manifest = manifest;
         artifacts.manifestText = BuildManifestJson(manifest);
         artifacts.samples = BuildReportSamples(tokenizer);
         artifacts.reportText = BuildReportMarkdown(manifest);
@@ -1877,32 +2011,72 @@ bool TokenizerTrainer::WriteArtifacts(
         ? options.outputRoot / "reports" / "tokenizer"
         : options.reportsRoot;
 
-    if (!WriteFile(manifestsRoot / "shared_tokenizer.model", artifacts.modelText, error))
+    if (artifacts.manifest.tokenizerVersion.rfind("tokenizer-v0002-", 0) != 0)
+    {
+        error = "Refusing to write a mutable or v1 tokenizer artifact; expected content-derived tokenizer-v0002 identity.";
+        return false;
+    }
+
+    const std::filesystem::path versionedManifestsRoot =
+        manifestsRoot / artifacts.manifest.tokenizerVersion;
+    const std::filesystem::path stagingManifestsRoot =
+        manifestsRoot / (artifacts.manifest.tokenizerVersion + ".tmp");
+    const std::filesystem::path versionedReportsRoot =
+        reportsRoot / artifacts.manifest.tokenizerVersion;
+    if (std::filesystem::exists(versionedManifestsRoot)
+        || std::filesystem::exists(versionedReportsRoot)
+        || std::filesystem::exists(stagingManifestsRoot))
+    {
+        error = "Refusing to overwrite existing immutable tokenizer version: "
+            + artifacts.manifest.tokenizerVersion;
+        return false;
+    }
+
+    if (!WriteFile(stagingManifestsRoot / "shared_tokenizer.model", artifacts.modelText, error))
     {
         return false;
     }
 
-    if (!WriteFile(manifestsRoot / "shared_tokenizer.vocab.tsv", artifacts.vocabText, error))
+    if (!WriteFile(stagingManifestsRoot / "shared_tokenizer.vocab.tsv", artifacts.vocabText, error))
     {
         return false;
     }
 
-    if (!WriteFile(manifestsRoot / "shared_tokenizer.config.json", artifacts.configText, error))
+    if (!WriteFile(stagingManifestsRoot / "shared_tokenizer.config.json", artifacts.configText, error))
     {
         return false;
     }
 
-    if (!WriteFile(manifestsRoot / "shared_tokenizer.manifest.json", artifacts.manifestText, error))
+    if (!artifacts.tokenMapText.empty()
+        && !WriteFile(stagingManifestsRoot / "shared_tokenizer.special_tokens.tsv", artifacts.tokenMapText, error))
     {
         return false;
     }
 
-    if (options.writeReport && !WriteFile(reportsRoot / "tokenizer_report.md", artifacts.reportText, error))
+    if (!WriteFile(stagingManifestsRoot / "shared_tokenizer.normalizer.json", artifacts.normalizerText, error))
     {
         return false;
     }
 
-    if (options.writeSamples && !WriteFile(reportsRoot / "tokenizer_samples.md", artifacts.samplesText, error))
+    if (!WriteFile(stagingManifestsRoot / "shared_tokenizer.manifest.json", artifacts.manifestText, error))
+    {
+        return false;
+    }
+
+    std::error_code promoteError;
+    std::filesystem::rename(stagingManifestsRoot, versionedManifestsRoot, promoteError);
+    if (promoteError)
+    {
+        error = "Unable to atomically promote immutable tokenizer version: " + promoteError.message();
+        return false;
+    }
+
+    if (options.writeReport && !WriteFile(versionedReportsRoot / "tokenizer_report.md", artifacts.reportText, error))
+    {
+        return false;
+    }
+
+    if (options.writeSamples && !WriteFile(versionedReportsRoot / "tokenizer_samples.md", artifacts.samplesText, error))
     {
         return false;
     }

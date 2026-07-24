@@ -22,6 +22,8 @@
 #include <vector>
 
 #include "tokenizer/SharedTokenizer.h"
+#include "tokenizer/StrongHash.h"
+#include "tokenizer/TokenBinaryIO.h"
 
 namespace Mina::Tokenizer
 {
@@ -75,6 +77,7 @@ struct DiscoveredFile
     std::filesystem::path absolutePath;
     std::string relativePath;
     std::uint64_t inputBytes = 0;
+    std::string sha256;
 };
 
 struct ProgressState
@@ -459,16 +462,7 @@ std::string FormatDuration(const Clock::duration duration)
 
 std::string MakeChecksum(const std::string& value)
 {
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (unsigned char byte : value)
-    {
-        hash ^= static_cast<std::uint64_t>(byte);
-        hash *= 1099511628211ULL;
-    }
-
-    std::ostringstream stream;
-    stream << "fnv1a64:" << std::hex << hash;
-    return stream.str();
+    return "sha256:" + Sha256Hex(value);
 }
 
 std::string ExtractJsonString(const std::string& json, const std::string& key)
@@ -554,8 +548,18 @@ std::uint64_t ExtractJsonUnsigned(const std::string& json, const std::string& ke
 TokenizerIdentity LoadTokenizerIdentity(const std::filesystem::path& tokenizerRoot)
 {
     TokenizerIdentity identity;
-    identity.modelPath = tokenizerRoot / "manifests" / "tokenizer" / "shared_tokenizer.model";
-    identity.manifestPath = tokenizerRoot / "manifests" / "tokenizer" / "shared_tokenizer.manifest.json";
+    const std::filesystem::path directModel = tokenizerRoot / "shared_tokenizer.model";
+    const std::filesystem::path directManifest = tokenizerRoot / "shared_tokenizer.manifest.json";
+    if (std::filesystem::exists(directModel) && std::filesystem::exists(directManifest))
+    {
+        identity.modelPath = directModel;
+        identity.manifestPath = directManifest;
+    }
+    else
+    {
+        identity.modelPath = tokenizerRoot / "manifests" / "tokenizer" / "shared_tokenizer.model";
+        identity.manifestPath = tokenizerRoot / "manifests" / "tokenizer" / "shared_tokenizer.manifest.json";
+    }
 
     if (!std::filesystem::exists(identity.modelPath))
     {
@@ -569,7 +573,15 @@ TokenizerIdentity LoadTokenizerIdentity(const std::filesystem::path& tokenizerRo
     const std::string manifestText = ReadFile(identity.manifestPath);
     identity.tokenizerId = ExtractJsonString(manifestText, "tokenizer_id");
     identity.tokenizerVersion = ExtractJsonString(manifestText, "tokenizer_version");
-    identity.tokenizerModelHash = MakeChecksum(ReadFile(identity.modelPath));
+    identity.tokenizerModelHash = "sha256:" + Sha256FileHex(identity.modelPath);
+    const std::string declaredModelHash = ExtractJsonString(manifestText, "model_sha256");
+    if (!declaredModelHash.empty()
+        && declaredModelHash != identity.tokenizerModelHash.substr(std::string("sha256:").size()))
+    {
+        throw std::runtime_error(
+            "Shared tokenizer model SHA-256 does not match its manifest: expected "
+            + declaredModelHash + ", actual " + identity.tokenizerModelHash);
+    }
 
     if (identity.tokenizerId.empty() || identity.tokenizerVersion.empty())
     {
@@ -607,6 +619,7 @@ std::vector<DiscoveredFile> DiscoverFiles(const TokenConversionConfig& config)
             file.absolutePath = entry.path();
             file.relativePath = std::filesystem::relative(entry.path(), config.inputRoot).generic_string();
             file.inputBytes = static_cast<std::uint64_t>(entry.file_size());
+            file.sha256 = Sha256FileHex(entry.path());
             discovered.push_back(file);
         }
     }
@@ -623,6 +636,7 @@ std::vector<DiscoveredFile> DiscoverFiles(const TokenConversionConfig& config)
             file.absolutePath = entry.path();
             file.relativePath = std::filesystem::relative(entry.path(), config.inputRoot).generic_string();
             file.inputBytes = static_cast<std::uint64_t>(entry.file_size());
+            file.sha256 = Sha256FileHex(entry.path());
             discovered.push_back(file);
         }
     }
@@ -696,7 +710,7 @@ std::string BuildDiscoveryChecksum(const std::vector<DiscoveredFile>& discovered
     std::ostringstream stream;
     for (const DiscoveredFile& file : discovered)
     {
-        stream << file.relativePath << '\t' << file.inputBytes << '\n';
+        stream << file.relativePath << '\t' << file.inputBytes << '\t' << file.sha256 << '\n';
     }
 
     return MakeChecksum(stream.str());
@@ -707,12 +721,13 @@ void WriteOrderedFilesManifest(
     const std::vector<DiscoveredFile>& discovered)
 {
     std::ostringstream stream;
-    stream << "index\trelative_path\tinput_bytes\n";
+    stream << "index\trelative_path\tinput_bytes\tsha256\n";
     for (std::size_t index = 0; index < discovered.size(); ++index)
     {
         stream << index << '\t'
                << EscapeTsv(discovered[index].relativePath) << '\t'
-               << discovered[index].inputBytes << '\n';
+               << discovered[index].inputBytes << '\t'
+               << discovered[index].sha256 << '\n';
     }
     WriteFileAtomic(path, stream.str());
 }
@@ -835,7 +850,7 @@ std::map<std::string, TokenConversionFileRecord> LoadFileRecords(const std::file
         }
 
         const std::vector<std::string> fields = SplitTabLine(line);
-        if (fields.size() < 8)
+        if (fields.size() < 10)
         {
             continue;
         }
@@ -848,7 +863,9 @@ std::map<std::string, TokenConversionFileRecord> LoadFileRecords(const std::file
         record.outputBytes = static_cast<std::uint64_t>(std::stoull(fields[4]));
         record.tokenCount = static_cast<std::uint64_t>(std::stoull(fields[5]));
         record.unknownTokenCount = static_cast<std::uint64_t>(std::stoull(fields[6]));
-        record.note = UnescapeTsv(fields[7]);
+        record.inputSha256 = UnescapeTsv(fields[7]);
+        record.outputSha256 = UnescapeTsv(fields[8]);
+        record.note = UnescapeTsv(fields[9]);
         records[record.relativeInputPath] = record;
     }
 
@@ -860,7 +877,7 @@ void WriteFileRecords(
     const std::map<std::string, TokenConversionFileRecord>& records)
 {
     std::ostringstream stream;
-    stream << "relative_input_path\trelative_output_path\tstatus\tinput_bytes\toutput_bytes\ttoken_count\tunknown_token_count\tnote\n";
+    stream << "relative_input_path\trelative_output_path\tstatus\tinput_bytes\toutput_bytes\ttoken_count\tunknown_token_count\tinput_sha256\toutput_sha256\tnote\n";
 
     for (const auto& pair : records)
     {
@@ -872,6 +889,8 @@ void WriteFileRecords(
                << record.outputBytes << '\t'
                << record.tokenCount << '\t'
                << record.unknownTokenCount << '\t'
+               << EscapeTsv(record.inputSha256) << '\t'
+               << EscapeTsv(record.outputSha256) << '\t'
                << EscapeTsv(record.note) << '\n';
     }
 
@@ -910,6 +929,8 @@ std::string BuildManifestJson(
     stream << "  \"failed_file_count\": " << progress.failedFileCount << ",\n";
     stream << "  \"total_tokens_written\": " << progress.totalTokensWritten << ",\n";
     stream << "  \"total_unknown_tokens\": " << progress.totalUnknownTokens << ",\n";
+    stream << "  \"combined_source_manifest_sha256\": "
+           << QuoteJson(BuildDiscoveryChecksum(discovered).substr(std::string("sha256:").size())) << ",\n";
     stream << "  \"ordered_files\": [\n";
 
     for (std::size_t index = 0; index < discovered.size(); ++index)
@@ -922,6 +943,7 @@ std::string BuildManifestJson(
         stream << "      \"index\": " << index << ",\n";
         stream << "      \"relative_input_path\": " << QuoteJson(file.relativePath) << ",\n";
         stream << "      \"input_bytes\": " << file.inputBytes << ",\n";
+        stream << "      \"input_sha256\": " << QuoteJson(file.sha256) << ",\n";
         stream << "      \"relative_output_path\": "
                << QuoteJson(record
                                 ? record->relativeOutputPath
@@ -932,6 +954,8 @@ std::string BuildManifestJson(
         stream << "      \"status\": " << QuoteJson(record ? record->status : "pending") << ",\n";
         stream << "      \"token_count\": " << (record ? record->tokenCount : 0) << ",\n";
         stream << "      \"unknown_token_count\": " << (record ? record->unknownTokenCount : 0) << ",\n";
+        stream << "      \"output_sha256\": "
+               << QuoteJson(record ? record->outputSha256 : std::string()) << ",\n";
         stream << "      \"note\": " << QuoteJson(record ? record->note : std::string()) << '\n';
         stream << "    }";
         if (index + 1 < discovered.size())
@@ -1088,9 +1112,17 @@ bool IsCompletedRecord(
     const TokenConversionConfig& config,
     const TokenConversionFileRecord& record)
 {
-    return record.status == "completed"
-        && !record.relativeInputPath.empty()
-        && std::filesystem::exists(OutputPathForRelativeInput(config, record.relativeInputPath));
+    if (record.status != "completed"
+        || record.relativeInputPath.empty()
+        || record.outputSha256.empty())
+    {
+        return false;
+    }
+    const std::filesystem::path outputPath =
+        OutputPathForRelativeInput(config, record.relativeInputPath);
+    return std::filesystem::exists(outputPath)
+        && Sha256FileHex(outputPath) == record.outputSha256
+        && std::filesystem::file_size(outputPath) == record.outputBytes;
 }
 
 std::size_t ComputeContiguousCompletedIndex(
@@ -1602,7 +1634,7 @@ FileOutput ConvertSingleFileSequential(
                 }
 
                 const std::uint16_t value = static_cast<std::uint16_t>(tokenId);
-                stream.write(reinterpret_cast<const char*>(&value), sizeof(value));
+                WriteTokenIdLittleEndian(stream, value);
             }
 
             if (!stream.good())
@@ -1810,7 +1842,7 @@ FileOutput ConvertSingleFileParallelSections(
 
             for (const std::uint16_t tokenId : section.tokenIds)
             {
-                stream.write(reinterpret_cast<const char*>(&tokenId), sizeof(tokenId));
+                WriteTokenIdLittleEndian(stream, tokenId);
             }
 
             if (!stream.good())
@@ -2105,6 +2137,9 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
                 record.outputBytes = output.outputBytes;
                 record.tokenCount = output.tokenCount;
                 record.unknownTokenCount = output.unknownTokenCount;
+                record.inputSha256 = file.sha256;
+                record.outputSha256 =
+                    Sha256FileHex(OutputPathForRelativeInput(config, file.relativePath));
                 if (output.unknownTokenCount > 0)
                 {
                     std::ostringstream note;
@@ -2145,6 +2180,7 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
                     OutputPathForRelativeInput(config, file.relativePath).lexically_relative(config.outputRoot).generic_string();
                 record.status = "failed";
                 record.inputBytes = file.inputBytes;
+                record.inputSha256 = file.sha256;
                 record.note = exception.what();
 
                 {
@@ -2331,6 +2367,9 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
                     record.outputBytes = output.outputBytes;
                     record.tokenCount = output.tokenCount;
                     record.unknownTokenCount = output.unknownTokenCount;
+                    record.inputSha256 = file.sha256;
+                    record.outputSha256 =
+                        Sha256FileHex(OutputPathForRelativeInput(config, file.relativePath));
                     if (output.unknownTokenCount > 0)
                     {
                         std::ostringstream note;
@@ -2369,6 +2408,7 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
                         OutputPathForRelativeInput(config, file.relativePath).lexically_relative(config.outputRoot).generic_string();
                     record.status = "failed";
                     record.inputBytes = file.inputBytes;
+                    record.inputSha256 = file.sha256;
                     record.note = exception.what();
 
                     {

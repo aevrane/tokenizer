@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 #include <arrow/api.h>
@@ -14,6 +15,7 @@
 #include <parquet/arrow/writer.h>
 
 #include "tokenizer/ParquetCorpusIngestion.h"
+#include "tokenizer/SpecialTokenTaxonomy.h"
 #include "tokenizer/TokenizerPipeline.h"
 
 namespace
@@ -231,6 +233,117 @@ void RunTrainingFixtureTest()
         "Tokenizer manifest should record the shard corpus input kind.");
     AssertTrue(artifacts.manifestText.find("\"kind\": \"supplemental_corpus_text\"") != std::string::npos,
         "Tokenizer manifest should record the supplemental corpus input kind.");
+}
+
+void RunRun3SpecialTokenTaxonomyTest()
+{
+    const std::vector<Mina::Tokenizer::SpecialTokenCategory>& categories =
+        Mina::Tokenizer::GetRun3ArchitecturalTokenCategories();
+    const std::vector<std::string>& architectural =
+        Mina::Tokenizer::GetRun3ArchitecturalTokens();
+    const std::vector<std::string>& controls =
+        Mina::Tokenizer::GetRun3ControlTokens();
+    const std::vector<std::size_t> expectedCategoryCounts = {
+        16, 25, 35, 16, 19, 23, 73, 20,
+        23, 11, 28, 22, 16, 9, 92, 24
+    };
+
+    AssertTrue(categories.size() == expectedCategoryCounts.size(),
+        "Run 3 taxonomy should contain sixteen categories.");
+    for (std::size_t index = 0; index < categories.size(); ++index)
+    {
+        AssertTrue(categories[index].tokens.size() == expectedCategoryCounts[index],
+            "Run 3 category count mismatch for " + categories[index].name + ".");
+    }
+    AssertTrue(architectural.size() == Mina::Tokenizer::RUN3_ARCHITECTURAL_TOKEN_COUNT,
+        "Run 3 taxonomy should preserve all 452 architectural tokens.");
+    AssertTrue(controls.size() == Mina::Tokenizer::RUN3_CONTROL_TOKEN_COUNT,
+        "Run 3 tokenizer should retain four SentencePiece control tokens.");
+    AssertTrue(
+        Mina::Tokenizer::RUN3_TOTAL_SPECIAL_TOKEN_COUNT == 456
+            && Mina::Tokenizer::RUN3_NON_SPECIAL_PIECE_BUDGET == 31544,
+        "Ryan's approved Run 3 vocabulary arithmetic should be 456 special and 31,544 non-special pieces.");
+
+    std::unordered_set<std::string> unique;
+    for (const std::string& token : architectural)
+    {
+        AssertTrue(unique.insert(token).second, "Duplicate Run 3 architectural token: " + token);
+    }
+    for (const std::string& token : controls)
+    {
+        AssertTrue(unique.insert(token).second, "Control token collides with Run 3 taxonomy: " + token);
+    }
+    AssertTrue(unique.size() == Mina::Tokenizer::RUN3_TOTAL_SPECIAL_TOKEN_COUNT,
+        "All 456 Run 3 special-token strings should be distinct.");
+}
+
+void RunRun3SpecialTokenAtomicRoundTripTest()
+{
+    Mina::Tokenizer::TokenizerTrainingConfig config;
+    config.targetVocabSize = 1024;
+    config.specialTokens = Mina::Tokenizer::GetRun3ArchitecturalTokens();
+
+    const std::filesystem::path fixtureRoot = GetFixtureRoot();
+    config.corpusTextRoot = fixtureRoot / "corpus";
+    const Mina::Tokenizer::TokenizerTrainer trainer;
+    const Mina::Tokenizer::TokenizerArtifacts artifacts = trainer.BuildArtifacts(
+        fixtureRoot,
+        fixtureRoot / "dataset",
+        config);
+
+    AssertTrue(
+        artifacts.manifest.specialTokenCount == Mina::Tokenizer::RUN3_TOTAL_SPECIAL_TOKEN_COUNT,
+        "Trained Run 3 fixture should register all 456 special tokens.");
+    AssertTrue(!artifacts.tokenMapText.empty(),
+        "Run 3 training should emit the canonical special-token map.");
+
+    const std::vector<std::string>& architectural =
+        Mina::Tokenizer::GetRun3ArchitecturalTokens();
+    for (std::size_t index = 0; index < architectural.size(); ++index)
+    {
+        const std::string& token = architectural[index];
+        const int expectedId = static_cast<int>(Mina::Tokenizer::RUN3_CONTROL_TOKEN_COUNT + index);
+        const auto idIt = artifacts.manifest.specialTokenIds.find(token);
+        AssertTrue(idIt != artifacts.manifest.specialTokenIds.end(),
+            "Missing Run 3 special token in trained model: " + token);
+        AssertTrue(idIt->second == expectedId,
+            "Run 3 special token ID is not stable and contiguous: " + token);
+
+        const std::vector<int> encoded = artifacts.tokenizer.Encode(token);
+        AssertTrue(encoded.size() == 1 && encoded.front() == expectedId,
+            "Run 3 special token should encode atomically: " + token);
+        AssertTrue(artifacts.tokenizer.Decode(encoded) == token,
+            "Run 3 special token should decode exactly: " + token);
+    }
+
+    const std::filesystem::path outputRoot =
+        MakeTempRoot("mina_run3_immutable_tokenizer_write_test");
+    const std::filesystem::path v1Model =
+        outputRoot / "manifests" / "tokenizer" / "shared_tokenizer.model";
+    WriteTextFile(v1Model, "active-v1-model-must-not-change");
+
+    Mina::Tokenizer::TokenizerWriteOptions writeOptions;
+    writeOptions.outputRoot = outputRoot;
+    std::string error;
+    AssertTrue(trainer.WriteArtifacts(artifacts, writeOptions, error),
+        "First immutable v2 artifact write should succeed: " + error);
+    AssertTrue(ReadFile(v1Model) == "active-v1-model-must-not-change",
+        "Writing v2 must not modify the active v1 tokenizer model.");
+
+    const std::filesystem::path versionRoot =
+        outputRoot / "manifests" / "tokenizer" / artifacts.manifest.tokenizerVersion;
+    AssertTrue(std::filesystem::exists(versionRoot / "shared_tokenizer.model"),
+        "V2 model should be written beneath its content-derived version directory.");
+    AssertTrue(std::filesystem::exists(versionRoot / "shared_tokenizer.normalizer.json"),
+        "V2 normalizer definition should be a separately hashable artifact.");
+    AssertTrue(std::filesystem::exists(versionRoot / "shared_tokenizer.special_tokens.tsv"),
+        "V2 canonical token map should be a separately hashable artifact.");
+
+    error.clear();
+    AssertTrue(!trainer.WriteArtifacts(artifacts, writeOptions, error),
+        "Second write of the same immutable v2 identity must fail closed.");
+    AssertTrue(error.find("Refusing to overwrite") != std::string::npos,
+        "Immutable v2 overwrite failure should explain the refusal.");
 }
 
 void RunEncodeDecodeRoundTripTest()
@@ -463,6 +576,8 @@ int main()
     try
     {
         RunTrainingFixtureTest();
+        RunRun3SpecialTokenTaxonomyTest();
+        RunRun3SpecialTokenAtomicRoundTripTest();
         RunEncodeDecodeRoundTripTest();
         RunDeterministicArtifactTest();
         RunUnsupportedPromptExclusionTest();

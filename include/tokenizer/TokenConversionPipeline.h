@@ -34,6 +34,8 @@ struct TokenConversionFileRecord
     std::uint64_t outputBytes = 0;
     std::uint64_t tokenCount = 0;
     std::uint64_t unknownTokenCount = 0;
+    std::string inputSha256;
+    std::string outputSha256;
     std::string note;
 };
 

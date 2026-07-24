@@ -1,3 +1,4 @@
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -8,6 +9,7 @@
 #include <vector>
 
 #include "tokenizer/SharedTokenizer.h"
+#include "tokenizer/TokenBinaryIO.h"
 #include "tokenizer/TokenConversionPipeline.h"
 
 namespace
@@ -63,13 +65,31 @@ std::vector<std::uint16_t> ReadTokenFile(const std::filesystem::path& path)
     }
 
     std::vector<std::uint16_t> values;
-    std::uint16_t value = 0;
-    while (stream.read(reinterpret_cast<char*>(&value), sizeof(value)))
+    unsigned char bytes[2] = {};
+    while (stream.read(reinterpret_cast<char*>(bytes), sizeof(bytes)))
     {
-        values.push_back(value);
+        values.push_back(static_cast<std::uint16_t>(
+            static_cast<std::uint16_t>(bytes[0])
+            | (static_cast<std::uint16_t>(bytes[1]) << 8U)));
     }
 
     return values;
+}
+
+void RunExplicitLittleEndianSerializationTest()
+{
+    const std::array<unsigned char, 2> bytes =
+        Mina::Tokenizer::TokenIdLittleEndianBytes(0x1234U);
+    AssertTrue(bytes[0] == 0x34U && bytes[1] == 0x12U,
+        "Token ID 0x1234 must serialize as explicit little-endian bytes 34 12.");
+
+    std::ostringstream stream(std::ios::binary);
+    Mina::Tokenizer::WriteTokenIdLittleEndian(stream, 0x1234U);
+    const std::string raw = stream.str();
+    AssertTrue(raw.size() == 2
+        && static_cast<unsigned char>(raw[0]) == 0x34U
+        && static_cast<unsigned char>(raw[1]) == 0x12U,
+        "Little-endian stream writer hex dump should be 34 12.");
 }
 
 Mina::Tokenizer::TokenConversionConfig BuildFixtureConfig(const std::filesystem::path& root)
@@ -267,6 +287,7 @@ int main()
 {
     try
     {
+        RunExplicitLittleEndianSerializationTest();
         RunDeterministicOrderingAndUint16ValidationTest();
         RunResumeAndPartialCleanupTest();
         RunTokenizerVersionConsistencyCheckTest();

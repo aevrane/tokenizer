@@ -109,6 +109,16 @@ std::map<std::string, int> BuildSpecialTokenIds(const sentencepiece::SentencePie
         specialTokenIds["<unk>"] = processor.unk_id();
     }
 
+    for (int id = 0; id < processor.GetPieceSize(); ++id)
+    {
+        const std::string piece = processor.IdToPiece(id);
+        if (piece.size() >= 4 && piece.rfind("<|", 0) == 0
+            && piece.compare(piece.size() - 2, 2, "|>") == 0)
+        {
+            specialTokenIds[piece] = id;
+        }
+    }
+
     return specialTokenIds;
 }
 
@@ -124,7 +134,9 @@ std::vector<TokenDefinition> BuildTokenDefinitions(const sentencepiece::Sentence
         token.piece = processor.IdToPiece(id);
         token.special =
             processor.IsControl(id) || processor.IsUnknown(id)
-            || id == processor.pad_id() || id == processor.bos_id() || id == processor.eos_id();
+            || id == processor.pad_id() || id == processor.bos_id() || id == processor.eos_id()
+            || (token.piece.size() >= 4 && token.piece.rfind("<|", 0) == 0
+                && token.piece.compare(token.piece.size() - 2, 2, "|>") == 0);
         token.label = token.special ? token.piece : ("piece_" + std::to_string(id));
         if (token.special)
         {

@@ -11,6 +11,7 @@ find_package(Parquet CONFIG REQUIRED)
 find_package(Protobuf CONFIG REQUIRED)
 find_package(absl CONFIG REQUIRED)
 find_package(Threads REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 set(MINA_ARROW_TARGET "$<IF:$<BOOL:${ARROW_BUILD_STATIC}>,Arrow::arrow_static,Arrow::arrow_shared>")
 set(MINA_PARQUET_TARGET "$<IF:$<BOOL:${ARROW_BUILD_STATIC}>,Parquet::parquet_static,Parquet::parquet_shared>")
@@ -28,6 +29,9 @@ endif()
 add_library(mina_shared_tokenizer
     src/tokenizer/ParquetCorpusIngestion.cpp
     src/tokenizer/SharedTokenizer.cpp
+    src/tokenizer/SpecialTokenTaxonomy.cpp
+    src/tokenizer/StrongHash.cpp
+    src/tokenizer/TokenBinaryIO.cpp
     src/tokenizer/TokenConversionPipeline.cpp
     src/tokenizer/TokenizerPipeline.cpp
 )
@@ -51,6 +55,7 @@ target_link_libraries(mina_shared_tokenizer
         absl::flags_parse
         absl::log
         absl::check
+        OpenSSL::Crypto
         Threads::Threads
 )
 
