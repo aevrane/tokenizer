@@ -88,16 +88,20 @@ function Write-LabeledTwain {
         $section = 0
         while (($line = $reader.ReadLine()) -ne $null) {
             if ($line -match $headingPattern) {
+                if ($section -gt 0) {
+                    $writer.WriteLine("<eos>")
+                }
                 $section += 1
                 $label = $line.Trim()
-                $writer.WriteLine("<|doc-start|>")
-                $writer.WriteLine("<|source:mark_twain_prose|>")
+                $writer.WriteLine("<bos> <|Mark-Twain|>")
                 $writer.WriteLine(("<|chapter:{0:D5}|> {1}" -f $section, $label))
             }
 
             $writer.WriteLine($line)
         }
-        $writer.WriteLine("<|doc-end|>")
+        if ($section -gt 0) {
+            $writer.WriteLine("<eos>")
+        }
     }
     finally {
         $reader.Dispose()
