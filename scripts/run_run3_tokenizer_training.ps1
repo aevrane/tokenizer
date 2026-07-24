@@ -150,6 +150,7 @@ function Convert-ProgressToPercent {
 }
 
 $releaseExe = Join-Path $TokenizerRepo "build\Release\tokenizer_train_tool.exe"
+$vcpkgBin = Join-Path $TokenizerRepo "vcpkg_installed\x64-windows\bin"
 $progressPath = Join-Path $OutputRoot "manifests\tokenizer\tokenizer_training_progress.json"
 $stdoutLog = Join-Path $OutputRoot "reports\tokenizer\run3_train_stdout.log"
 $stderrLog = Join-Path $OutputRoot "reports\tokenizer\run3_train_stderr.log"
@@ -167,6 +168,17 @@ cmake --build (Join-Path $TokenizerRepo "build") --config Release --target token
 
 if (-not (Test-Path -LiteralPath $releaseExe)) {
     throw "Release tokenizer_train_tool was not found at $releaseExe"
+}
+if (-not (Test-Path -LiteralPath $vcpkgBin)) {
+    throw "Runtime DLL directory was not found at $vcpkgBin"
+}
+
+$env:PATH = "$vcpkgBin;$env:PATH"
+Write-StatusLine -Message "using runtime DLL path $vcpkgBin" -Percent 2
+
+& $releaseExe --help *> $null
+if ($LASTEXITCODE -ne 0) {
+    throw "Release tokenizer_train_tool preflight failed. Check runtime DLL availability under $vcpkgBin"
 }
 
 Write-StatusLine -Message "preparing combined corpus root at $PreparedCorpusRoot" -Percent 3
@@ -211,9 +223,13 @@ while (-not $process.HasExited) {
 
 $process.WaitForExit()
 $finalProgress = Read-ProgressJson -Path $progressPath
-if ($process.ExitCode -ne 0) {
-    Write-StatusLine -Message "tokenizer_train_tool failed with exit code $($process.ExitCode). See $stderrLog and $stdoutLog" -Percent 100
-    exit $process.ExitCode
+$exitCode = $process.ExitCode
+if ($null -eq $exitCode) {
+    $exitCode = 1
+}
+if ($exitCode -ne 0) {
+    Write-StatusLine -Message "tokenizer_train_tool failed with exit code $exitCode. See $stderrLog and $stdoutLog" -Percent 100
+    exit $exitCode
 }
 
 Write-StatusLine -Message "tokenizer_train_tool completed. Progress: $progressPath" -Percent 100
