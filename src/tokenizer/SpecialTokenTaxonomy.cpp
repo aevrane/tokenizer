@@ -38,7 +38,7 @@ SpecialTokenCategory Category(
 std::vector<SpecialTokenCategory> BuildCategories()
 {
     std::vector<SpecialTokenCategory> categories;
-    categories.reserve(16);
+    categories.reserve(17);
 
     categories.push_back(Category("Speaker / Role", "speaker", {
         "<|human|>", "<|respondent|>", "<|Kevin-Deegan|>", "<|Mark-Twain|>",
@@ -175,6 +175,60 @@ std::vector<SpecialTokenCategory> BuildCategories()
     AppendNumbered(generalReserved, "<|reserved-", "|>", 24);
     categories.push_back(SpecialTokenCategory{
         "General Reserved Placeholders", "general", std::move(generalReserved)});
+
+    categories.push_back(Category("Operational Mode / Containment", "mode", {
+        "<|mode-real-world|>",
+        "<|mode-simulation|>",
+        "<|mode-sandbox|>",
+        "<|mode-replay|>",
+        "<|mode-counterfactual|>",
+        "<|mode-fictional|>",
+        "<|mode-personality-simulation|>",
+        "<|mode-lora-conditioned|>",
+        "<|mode-internal-test|>",
+        "<|mode-unit-test|>",
+        "<|mode-integration-test|>",
+        "<|mode-regression-test|>",
+        "<|mode-benchmark|>",
+        "<|mode-red-team|>",
+        "<|mode-capability-probe|>",
+        "<|mode-safety-boundary-eval|>",
+        "<|mode-dataset-contamination-audit|>",
+        "<|mode-raw-knowledge-audit|>",
+        "<|mode-restricted-operator-eval|>",
+        "<|mode-raw-output-authorized|>",
+        "<|mode-security-login-active|>",
+        "<|mode-operator-authorized|>",
+        "<|mode-observe-only|>",
+        "<|mode-dry-run|>",
+        "<|mode-tool-disabled|>",
+        "<|mode-tool-sandboxed|>",
+        "<|mode-external-action-enabled|>",
+        "<|mode-human-confirmation-required|>",
+        "<|mode-general-content|>",
+        "<|mode-adult-content|>",
+        "<|mode-medical-content|>",
+        "<|mode-legal-content|>",
+        "<|mode-financial-content|>",
+        "<|mode-security-content|>",
+        "<|mode-political-content|>",
+        "<|mode-identity-sensitive-content|>",
+        "<|mode-internal-only|>",
+        "<|mode-human-facing|>",
+        "<|mode-machine-facing|>",
+        "<|mode-audit-log|>",
+        "<|mode-training-artifact|>",
+        "<|mode-private-scratch|>",
+        "<|mode-private-data|>",
+        "<|mode-pii-present|>",
+        "<|mode-consent-required|>",
+        "<|mode-normal-operation|>",
+        "<|mode-degraded-operation|>",
+        "<|mode-quarantine|>",
+        "<|mode-incident-review|>",
+        "<|mode-rollback-active|>",
+        "<|mode-safe-mode|>"
+    }, 5));
 
     return categories;
 }

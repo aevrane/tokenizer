@@ -14,7 +14,7 @@ struct SpecialTokenCategory
 };
 
 inline constexpr std::size_t RUN3_CONTROL_TOKEN_COUNT = 4;
-inline constexpr std::size_t RUN3_ARCHITECTURAL_TOKEN_COUNT = 452;
+inline constexpr std::size_t RUN3_ARCHITECTURAL_TOKEN_COUNT = 508;
 inline constexpr std::size_t RUN3_TOTAL_SPECIAL_TOKEN_COUNT =
     RUN3_CONTROL_TOKEN_COUNT + RUN3_ARCHITECTURAL_TOKEN_COUNT;
 inline constexpr std::size_t RUN3_TOTAL_VOCAB_SIZE = 32000;
