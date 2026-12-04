@@ -1,0 +1,5 @@
+a:
+  name: x
+  items:
+    - one
+    - two

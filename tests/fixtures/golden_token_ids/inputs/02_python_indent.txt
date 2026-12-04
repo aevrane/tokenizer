@@ -1,0 +1,6 @@
+def outer(values):
+    total = 0
+    for value in values:
+        if value > 2:
+            total += value
+    return total

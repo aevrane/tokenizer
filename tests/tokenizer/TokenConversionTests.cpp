@@ -478,6 +478,24 @@ void RunStylePreservingRoundTripAllModesTest()
         AssertTrue(ReadTextFile(result.manifestPath).find("\"normalizer_name\": \"run3_style_preserving_v1\"")
                 != std::string::npos,
             mode.label + ": token manifest should record the normalizer.");
+        const std::vector<std::pair<std::filesystem::path, std::string>> normalizerRecords = {
+            {result.progressPath, "\"normalizer_name\""},
+            {result.manifestPath, "\"normalizer_name\""},
+            {result.reportPath, "- normalizer: `run3_style_preserving_v1`"}};
+        for (const auto& [recordPath, needle] : normalizerRecords)
+        {
+            const std::string text = ReadTextFile(recordPath);
+            std::size_t occurrences = 0;
+            for (std::size_t position = text.find(needle); position != std::string::npos;
+                 position = text.find(needle, position + 1))
+            {
+                ++occurrences;
+            }
+            AssertTrue(occurrences == 1,
+                mode.label + ": " + recordPath.filename().string() + " should record the normalizer exactly once.");
+        }
+        AssertTrue(ReadTextFile(result.fileRecordsPath).find("output_sha256") != std::string::npos,
+            mode.label + ": file records should keep the v0002 SHA-256 columns.");
 
         for (const StyleFixture& fixture : fixtures)
         {
