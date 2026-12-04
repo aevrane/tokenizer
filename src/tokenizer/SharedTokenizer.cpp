@@ -154,6 +154,51 @@ std::optional<std::string> ExtractManifestString(
     return value;
 }
 
+// Same strictness as ExtractManifestString for a non-negative JSON integer value.
+std::optional<std::size_t> ExtractManifestUnsigned(
+    const std::string& json,
+    const std::string& key,
+    const std::filesystem::path& manifestPath)
+{
+    const std::string quotedKey = "\"" + key + "\"";
+    const std::size_t keyPosition = json.find(quotedKey);
+    if (keyPosition == std::string::npos)
+    {
+        return std::nullopt;
+    }
+    if (json.find(quotedKey, keyPosition + quotedKey.size()) != std::string::npos)
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest declares \"" + key + "\" more than once: " + manifestPath.string());
+    }
+
+    std::size_t position = keyPosition + quotedKey.size();
+    while (position < json.size() && (json[position] == ' ' || json[position] == '\t'))
+    {
+        ++position;
+    }
+    if (position >= json.size() || json[position] != ':')
+    {
+        throw std::runtime_error("Malformed \"" + key + "\" entry in tokenizer manifest: " + manifestPath.string());
+    }
+    ++position;
+    while (position < json.size() && (json[position] == ' ' || json[position] == '\t'))
+    {
+        ++position;
+    }
+    const std::size_t start = position;
+    while (position < json.size() && json[position] >= '0' && json[position] <= '9')
+    {
+        ++position;
+    }
+    if (position == start || position - start > 9)
+    {
+        throw std::runtime_error(
+            "Tokenizer manifest \"" + key + "\" must be a small non-negative integer: " + manifestPath.string());
+    }
+    return static_cast<std::size_t>(std::stoul(json.substr(start, position - start)));
+}
+
 void CheckSentencePieceStatus(const sentencepiece::util::Status& status, const std::string& context)
 {
     if (!status.ok())
@@ -446,7 +491,30 @@ SharedTokenizer SharedTokenizer::LoadFromFile(
             + " describes a SentencePiece model, but the model file is a legacy text model: " + modelPath.string());
     }
 
-    return LoadFromString(serialized, *normalizerName);
+    SharedTokenizer tokenizer = LoadFromString(serialized, *normalizerName);
+
+    // Shape identity, the only model identity a hash-less (tokenizer-v0001) manifest can offer: a v0001
+    // manifest declares 4 special tokens, a v0002 manifest 512, so pairing either with the other's model fails.
+    const std::optional<std::size_t> declaredVocabSize =
+        ExtractManifestUnsigned(manifestText, "learned_vocab_size", manifestPath);
+    if (declaredVocabSize && *declaredVocabSize != tokenizer.GetVocabSize())
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest learned_vocab_size " + std::to_string(*declaredVocabSize)
+            + " does not match the model vocabulary size " + std::to_string(tokenizer.GetVocabSize())
+            + ": " + manifestPath.string());
+    }
+    const std::optional<std::size_t> declaredSpecialCount =
+        ExtractManifestUnsigned(manifestText, "special_token_count", manifestPath);
+    if (declaredSpecialCount && *declaredSpecialCount != tokenizer.GetSpecialTokenIds().size())
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest special_token_count " + std::to_string(*declaredSpecialCount)
+            + " does not match the model's special tokens " + std::to_string(tokenizer.GetSpecialTokenIds().size())
+            + ": " + manifestPath.string());
+    }
+
+    return tokenizer;
 }
 
 SharedTokenizer SharedTokenizer::LoadFromString(const std::string& serializedModel, const std::string& normalizerName)
