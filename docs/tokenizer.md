@@ -1403,8 +1403,14 @@ Model files:
 ### Inspect CLI Syntax
 
 ```text
-tokenizer_inspect_tool [--model-path <path>] [--text <value>] [--text-file <path>] [--token-file <path>] [--token-count <count>]
+tokenizer_inspect_tool [--model-path <path>] [--manifest <path>] [--text <value>] [--text-file <path>] [--token-file <path>] [--token-count <count>]
 ```
+
+The normalizer always comes from the tokenizer manifest (`normalizer_name`): by default
+`shared_tokenizer.manifest.json` next to the model, or `--manifest <path>` for a model stored away from its
+manifest. There is no normalizer override. A missing manifest, a missing/unsupported `normalizer_name`, or a
+manifest whose identity (`tokenizer_type`, `model_sha256`, `learned_vocab_size`, `special_token_count`) does not
+match the model is an error. The tool prints `normalizer_name:` and the text normalized by that normalizer.
 
 ### Default Inspect Behavior
 
