@@ -1,0 +1,1640 @@
+{
+  "sentencepiece_python": "0.2.1",
+  "new_exe": {
+    "path": "C:\\MINA\\tokenizer-tt\\build-release\\Release\\tokenizer_convert_tool.exe",
+    "sha256": "94910bd359cbe56cf9453ef650c6c82f96961205ad5ef21f1e8af907aa67513c"
+  },
+  "old_exe": {
+    "path": "C:\\MINA\\tokenizer\\build\\Release\\tokenizer_convert_tool.exe",
+    "sha256": "2907ec99ff86a1fcc950c4cdbf1721a89df4d87240bc827b5981f80fc3f0bec2"
+  },
+  "v0002_model_sha256": "d4868cc0d640115853e41f1406e3aa52ecdb45f4d4949f454f761cd695c4d718",
+  "v0001_model_sha256": "575ffc927163e80fd4bd2b60e58b320fade0a9972204dddb6e9f5d51067e354b",
+  "fixture_checks": [
+    {
+      "mode": "files-w1-s20",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w1-s20",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w4-s20",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s1",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-w2-s3",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "files-auto-s20",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w1-s1",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s3",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-w4-s7",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "python_nested",
+      "tokens": 99,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "tabs_and_spaces",
+      "tokens": 43,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "blank_and_trailing",
+      "tokens": 29,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "unicode_punctuation",
+      "tokens": 33,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "crlf_and_cr",
+      "tokens": 28,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "bom_only_at_start",
+      "tokens": 20,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "no_final_newline",
+      "tokens": 11,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "final_lone_cr",
+      "tokens": 4,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "only_newlines",
+      "tokens": 3,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "section_boundaries",
+      "tokens": 228,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "stdlib_textwrap_lf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "stdlib_textwrap_crlf",
+      "tokens": 9357,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "stdlib_argparse_lf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    },
+    {
+      "mode": "sections-auto-s20",
+      "fixture": "stdlib_argparse_crlf",
+      "tokens": 51104,
+      "ids_equal_python": true,
+      "exact_round_trip": true
+    }
+  ],
+  "old_fixture_checks": [
+    {
+      "fixture": "python_nested",
+      "old_tokens": 60,
+      "python_style_preserving_tokens": 99,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "tabs_and_spaces",
+      "old_tokens": 24,
+      "python_style_preserving_tokens": 43,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "blank_and_trailing",
+      "old_tokens": 19,
+      "python_style_preserving_tokens": 29,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "unicode_punctuation",
+      "old_tokens": 32,
+      "python_style_preserving_tokens": 33,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "crlf_and_cr",
+      "old_tokens": 21,
+      "python_style_preserving_tokens": 28,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "bom_only_at_start",
+      "old_tokens": 18,
+      "python_style_preserving_tokens": 20,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "no_final_newline",
+      "old_tokens": 8,
+      "python_style_preserving_tokens": 11,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "final_lone_cr",
+      "old_tokens": 3,
+      "python_style_preserving_tokens": 4,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "only_newlines",
+      "old_tokens": 2,
+      "python_style_preserving_tokens": 3,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "section_boundaries",
+      "old_tokens": 96,
+      "python_style_preserving_tokens": 228,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "stdlib_textwrap_lf",
+      "old_tokens": 5800,
+      "python_style_preserving_tokens": 9357,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "stdlib_textwrap_crlf",
+      "old_tokens": 5800,
+      "python_style_preserving_tokens": 9357,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "stdlib_argparse_lf",
+      "old_tokens": 29492,
+      "python_style_preserving_tokens": 51104,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    },
+    {
+      "fixture": "stdlib_argparse_crlf",
+      "old_tokens": 29492,
+      "python_style_preserving_tokens": 51104,
+      "ids_equal_python": false,
+      "exact_round_trip": false,
+      "ids_equal_legacy_emulation": true
+    }
+  ],
+  "prose": [
+    {
+      "sample": "floor20_000000_head",
+      "bytes": 1999854,
+      "new_tokens": 442230,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5440,
+        "lines_changed_by_legacy": 0,
+        "curly_quotes": 0,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 442229,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": true,
+      "first_divergence_index": 442229
+    },
+    {
+      "sample": "floor20_000000_mid",
+      "bytes": 2000000,
+      "new_tokens": 445009,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5520,
+        "lines_changed_by_legacy": 1,
+        "curly_quotes": 1,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 445008,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": false,
+      "first_divergence_index": 60445
+    },
+    {
+      "sample": "floor20_000001_head",
+      "bytes": 1999980,
+      "new_tokens": 440178,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5559,
+        "lines_changed_by_legacy": 0,
+        "curly_quotes": 0,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 440177,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": true,
+      "first_divergence_index": 440177
+    },
+    {
+      "sample": "floor20_000001_mid",
+      "bytes": 1999852,
+      "new_tokens": 439347,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5388,
+        "lines_changed_by_legacy": 0,
+        "curly_quotes": 0,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 439346,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": true,
+      "first_divergence_index": 439346
+    },
+    {
+      "sample": "floor20_000050_head",
+      "bytes": 1999797,
+      "new_tokens": 425447,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5788,
+        "lines_changed_by_legacy": 0,
+        "curly_quotes": 0,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 425446,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": true,
+      "first_divergence_index": 425446
+    },
+    {
+      "sample": "floor20_000050_mid",
+      "bytes": 1999248,
+      "new_tokens": 443251,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5663,
+        "lines_changed_by_legacy": 5,
+        "curly_quotes": 5,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 443250,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": false,
+      "first_divergence_index": 49500
+    },
+    {
+      "sample": "floor20_000100_head",
+      "bytes": 1999912,
+      "new_tokens": 445000,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5604,
+        "lines_changed_by_legacy": 0,
+        "curly_quotes": 0,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 444999,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": true,
+      "first_divergence_index": 444999
+    },
+    {
+      "sample": "floor20_000100_mid",
+      "bytes": 1999945,
+      "new_tokens": 440598,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5498,
+        "lines_changed_by_legacy": 1,
+        "curly_quotes": 0,
+        "en_em_dash": 0,
+        "ellipsis": 1,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 440597,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": false,
+      "first_divergence_index": 157086
+    },
+    {
+      "sample": "floor20_000150_head",
+      "bytes": 1999887,
+      "new_tokens": 444594,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5818,
+        "lines_changed_by_legacy": 2,
+        "curly_quotes": 2,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 444593,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": false,
+      "first_divergence_index": 416630
+    },
+    {
+      "sample": "floor20_000150_mid",
+      "bytes": 1999417,
+      "new_tokens": 438498,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5617,
+        "lines_changed_by_legacy": 1,
+        "curly_quotes": 1,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 438497,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": false,
+      "first_divergence_index": 314160
+    },
+    {
+      "sample": "floor20_000190_head",
+      "bytes": 1999578,
+      "new_tokens": 436587,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5867,
+        "lines_changed_by_legacy": 0,
+        "curly_quotes": 0,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 436586,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": true,
+      "first_divergence_index": 436586
+    },
+    {
+      "sample": "floor20_000190_mid",
+      "bytes": 1999580,
+      "new_tokens": 424678,
+      "new_ids_equal_python": true,
+      "new_exact_round_trip": true,
+      "characterization": {
+        "lines": 5819,
+        "lines_changed_by_legacy": 1,
+        "curly_quotes": 1,
+        "en_em_dash": 0,
+        "ellipsis": 0,
+        "tab": 0,
+        "repeated_space": 0,
+        "leading_or_trailing_space": 0,
+        "bom": 0,
+        "cr": 0,
+        "file_ends_with_newline": true
+      },
+      "old_tokens": 424677,
+      "old_equals_new": false,
+      "old_equals_legacy_emulation": true,
+      "token_delta_new_minus_old": 1,
+      "new_without_final_newline_equals_old": false,
+      "first_divergence_index": 157673
+    }
+  ],
+  "legacy_v0001": [
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000000_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000000_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000001_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000001_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000050_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000050_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000100_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000100_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000150_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000150_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000190_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "files",
+      "file": "floor20_000190_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000000_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000000_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000001_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000001_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000050_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000050_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000100_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000100_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000150_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000150_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000190_head.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "prose",
+      "mode": "sections",
+      "file": "floor20_000190_mid.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "blank_and_trailing.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "bom_only_at_start.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "crlf_and_cr.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "final_lone_cr.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "no_final_newline.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "only_newlines.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "python_nested.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "section_boundaries.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "stdlib_argparse_crlf.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "stdlib_argparse_lf.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "stdlib_textwrap_crlf.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "stdlib_textwrap_lf.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "tabs_and_spaces.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "files",
+      "file": "unicode_punctuation.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "blank_and_trailing.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "bom_only_at_start.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "crlf_and_cr.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "final_lone_cr.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "no_final_newline.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "only_newlines.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "python_nested.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "section_boundaries.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "stdlib_argparse_crlf.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "stdlib_argparse_lf.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "stdlib_textwrap_crlf.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "stdlib_textwrap_lf.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "tabs_and_spaces.tokens.bin",
+      "byte_identical": true
+    },
+    {
+      "set": "fixtures",
+      "mode": "sections",
+      "file": "unicode_punctuation.tokens.bin",
+      "byte_identical": true
+    }
+  ],
+  "failures": 0
+}

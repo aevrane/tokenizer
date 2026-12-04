@@ -45,6 +45,7 @@ struct TokenConversionResult
     std::string tokenizerId;
     std::string tokenizerVersion;
     std::string tokenizerModelHash;
+    std::string normalizerName;
     std::size_t totalFilesDiscovered = 0;
     std::size_t completedFileCount = 0;
     std::size_t skippedFileCount = 0;

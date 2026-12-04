@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -261,6 +262,302 @@ void RunParallelSectionConversionSanityTest()
             "Parallel section mode should preserve token ids versus sequential sectioned conversion.");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Style-preserving (run3_style_preserving_v1) converter regression tests.
+// ---------------------------------------------------------------------------------------------
+
+std::filesystem::path V0002TokenizerSourceDirectory()
+{
+    const char* overrideRoot = std::getenv("MINA_TOKENIZER_V0002_DIR");
+    const std::filesystem::path directory =
+        (overrideRoot != nullptr && overrideRoot[0] != '\0')
+            ? std::filesystem::path(overrideRoot)
+            : std::filesystem::path("D:\\TokenizerRun3Output\\manifests\\tokenizer\\tokenizer-v0002-c5a9ebbf");
+    AssertTrue(std::filesystem::exists(directory / "shared_tokenizer.model")
+            && std::filesystem::exists(directory / "shared_tokenizer.manifest.json"),
+        "tokenizer-v0002 model/manifest not found at " + directory.string()
+            + " (set MINA_TOKENIZER_V0002_DIR to the directory holding shared_tokenizer.model).");
+    return directory;
+}
+
+// Builds <root>/manifests/tokenizer/{model,manifest} from a source tokenizer directory, optionally rewriting
+// the manifest's normalizer_name (empty replacement removes the key entirely).
+std::filesystem::path BuildShimTokenizerRoot(
+    const std::filesystem::path& root,
+    const std::filesystem::path& sourceDirectory,
+    const std::string* normalizerOverride)
+{
+    const std::filesystem::path shim = root / "manifests" / "tokenizer";
+    std::filesystem::create_directories(shim);
+    std::filesystem::copy_file(sourceDirectory / "shared_tokenizer.model", shim / "shared_tokenizer.model",
+        std::filesystem::copy_options::overwrite_existing);
+    std::string manifest = ReadTextFile(sourceDirectory / "shared_tokenizer.manifest.json");
+    if (normalizerOverride != nullptr)
+    {
+        const std::size_t key = manifest.find("\"normalizer_name\"");
+        AssertTrue(key != std::string::npos, "Source manifest should declare normalizer_name.");
+        const std::size_t lineEnd = manifest.find('\n', key);
+        if (normalizerOverride->empty())
+        {
+            manifest.erase(key, lineEnd - key);
+        }
+        else
+        {
+            const std::size_t firstQuote = manifest.find('"', manifest.find(':', key));
+            const std::size_t secondQuote = manifest.find('"', firstQuote + 1);
+            manifest.replace(firstQuote + 1, secondQuote - firstQuote - 1, *normalizerOverride);
+        }
+    }
+    WriteTextFile(shim / "shared_tokenizer.manifest.json", manifest);
+    return root;
+}
+
+std::vector<int> ToIntIds(const std::vector<std::uint16_t>& values)
+{
+    return std::vector<int>(values.begin(), values.end());
+}
+
+struct StyleFixture
+{
+    std::string name;
+    std::string raw;
+};
+
+std::vector<StyleFixture> StylePreservingFixtures()
+{
+    const std::string bom = "\xEF\xBB\xBF";
+    std::vector<StyleFixture> fixtures;
+    fixtures.push_back({"python_nested",
+        "class Outer:\n"
+        "    def method(self, values):\n"
+        "        for value in values:\n"
+        "            if value:\n"
+        "                yield value  # four levels\n"
+        "\n"
+        "\n"
+        "def main():\n"
+        "    return [x for x in Outer().method([1, 0, 2])]\n"});
+    fixtures.push_back({"tabs_and_spaces",
+        "\tleading tab\n\t\tdouble tab\ninner\ttab\tcolumns\n  two  spaces   three    four\n"
+        "mixed \t \tspace-tab\n"});
+    fixtures.push_back({"blank_and_trailing",
+        "trailing spaces   \ntrailing tab\t\n\n\n\nafter three blank lines\n   \n\t\nend  "});
+    fixtures.push_back({"unicode_punctuation",
+        "\xE2\x80\x9C" "curly double" "\xE2\x80\x9D" " and " "\xE2\x80\x98" "single" "\xE2\x80\x99"
+        " en" "\xE2\x80\x93" "dash em" "\xE2\x80\x94" "dash ellipsis" "\xE2\x80\xA6"
+        " nbsp" "\xC2\xA0" "x caf" "\xC3\xA9" " " "\xF0\x9F\x99\x82" "\n"});
+    fixtures.push_back({"crlf_and_cr",
+        bom + "first line\r\n    indented crlf  \r\n\r\nlone cr\rnext\r\r\nend crlf\r\n"});
+    fixtures.push_back({"bom_only_at_start",
+        bom + "starts with bom\nmiddle " + bom + "bom stays\n" + bom + "line-start bom stays\n"});
+    fixtures.push_back({"no_final_newline", "    indented\nlast line without newline"});
+    fixtures.push_back({"final_lone_cr", "line\rlast\r"});
+    fixtures.push_back({"only_newlines", "\n\n\n"});
+
+    std::string sections;
+    for (int index = 0; index < 23; ++index)
+    {
+        if (index % 5 == 0)
+        {
+            sections += "\n";
+        }
+        sections += std::string(static_cast<std::size_t>((index % 4) * 4), ' ');
+        sections += "section line " + std::to_string(index) + ((index % 3 == 0) ? "  " : "") + "\n";
+    }
+    fixtures.push_back({"section_boundaries", sections});
+    return fixtures;
+}
+
+void RunStylePreservingNormalizerUnitTest()
+{
+    using Mina::Tokenizer::NormalizeStylePreserving;
+    const std::string bom = "\xEF\xBB\xBF";
+    AssertTrue(NormalizeStylePreserving(bom + "a") == "a", "Leading BOM should be stripped.");
+    AssertTrue(NormalizeStylePreserving(bom + bom + "a") == bom + "a", "Only one leading BOM should be stripped.");
+    AssertTrue(NormalizeStylePreserving("a" + bom + "b") == "a" + bom + "b", "Interior BOM must be preserved.");
+    AssertTrue(NormalizeStylePreserving("a\r\nb\rc\r\r\nd\n") == "a\nb\nc\n\nd\n", "CRLF/CR should become LF.");
+    const std::string preserved =
+        "  x\t\ty   \n\n\n  \t\n\xE2\x80\x9Cq\xE2\x80\x9D \xE2\x80\x94 \xE2\x80\xA6\n";
+    AssertTrue(NormalizeStylePreserving(preserved) == preserved, "Everything except BOM/CR must be preserved.");
+    AssertTrue(Mina::Tokenizer::NormalizeForTokenizer(preserved, "run3_style_preserving_v1") == preserved,
+        "Dispatch should route run3_style_preserving_v1 to the style-preserving normalizer.");
+
+    const std::string legacySample = "\t  Hello\xE2\x80\x94world  \xE2\x80\x9Cq\xE2\x80\x9D \n\n  next   line\t";
+    AssertTrue(Mina::Tokenizer::NormalizeForTokenizer(legacySample)
+            == "Hello - world \"q\"\nnext line",
+        "Legacy english_project_v1 normalizer output must stay frozen.");
+    AssertTrue(Mina::Tokenizer::NormalizeForTokenizer(legacySample, "english_project_v1")
+            == Mina::Tokenizer::NormalizeForTokenizer(legacySample),
+        "Dispatch should route english_project_v1 to the legacy normalizer.");
+
+    bool threw = false;
+    try
+    {
+        static_cast<void>(Mina::Tokenizer::NormalizeForTokenizer("x", "made_up_normalizer"));
+    }
+    catch (const std::exception&)
+    {
+        threw = true;
+    }
+    AssertTrue(threw, "Unknown normalizer names must fail closed.");
+}
+
+struct ConversionMode
+{
+    std::string label;
+    bool parallelizeSections = false;
+    std::size_t targetSectionCount = 20;
+    std::size_t workerCount = 1;
+};
+
+std::vector<ConversionMode> AllConversionModes()
+{
+    return {
+        {"files-w1-s20", false, 20, 1},
+        {"files-w4-s20", false, 20, 4},
+        {"files-w2-s1", false, 1, 2},
+        {"files-w2-s3", false, 3, 2},
+        {"sections-w1-s1", true, 1, 1},
+        {"sections-w4-s3", true, 3, 4},
+        {"sections-w4-s7", true, 7, 4},
+        {"sections-w2-s20", true, 20, 2},
+    };
+}
+
+void RunStylePreservingRoundTripAllModesTest()
+{
+    const std::filesystem::path root = TempRoot("mina_token_conversion_style_preserving_test");
+    const std::filesystem::path tokenizerRoot =
+        BuildShimTokenizerRoot(root / "tokroot", V0002TokenizerSourceDirectory(), nullptr);
+    const Mina::Tokenizer::SharedTokenizer tokenizer =
+        Mina::Tokenizer::SharedTokenizer::LoadFromFile(tokenizerRoot / "manifests" / "tokenizer" / "shared_tokenizer.model");
+
+    const std::vector<StyleFixture> fixtures = StylePreservingFixtures();
+    const Mina::Tokenizer::TokenConversionPipeline pipeline;
+    for (const ConversionMode& mode : AllConversionModes())
+    {
+        Mina::Tokenizer::TokenConversionConfig config;
+        config.inputRoot = root / mode.label / "input";
+        config.outputRoot = root / mode.label / "output";
+        config.tokenizerRoot = tokenizerRoot;
+        config.progressIntervalSeconds = 1;
+        config.resume = false;
+        config.parallelizeSections = mode.parallelizeSections;
+        config.targetSectionCount = mode.targetSectionCount;
+        config.workerCount = mode.workerCount;
+        for (const StyleFixture& fixture : fixtures)
+        {
+            WriteTextFile(config.inputRoot / (fixture.name + ".txt"), fixture.raw);
+        }
+
+        const Mina::Tokenizer::TokenConversionResult result = pipeline.Run(config);
+        AssertTrue(result.completed && result.failedFileCount == 0, mode.label + ": conversion should complete.");
+        AssertTrue(result.normalizerName == "run3_style_preserving_v1",
+            mode.label + ": result should report the manifest normalizer.");
+        AssertTrue(ReadTextFile(result.manifestPath).find("\"normalizer_name\": \"run3_style_preserving_v1\"")
+                != std::string::npos,
+            mode.label + ": token manifest should record the normalizer.");
+
+        for (const StyleFixture& fixture : fixtures)
+        {
+            const std::string expected = Mina::Tokenizer::NormalizeStylePreserving(fixture.raw);
+            const std::vector<int> actual =
+                ToIntIds(ReadTokenFile(config.outputRoot / "tokens" / (fixture.name + ".tokens.bin")));
+            const std::string decoded = tokenizer.Decode(actual);
+            AssertTrue(decoded == expected,
+                mode.label + "/" + fixture.name + ": decode(converter tokens) must equal the style-preserving input.");
+            AssertTrue(actual == tokenizer.EncodeNormalized(expected),
+                mode.label + "/" + fixture.name + ": converter ids must equal a whole-file encode.");
+        }
+    }
+}
+
+void RunLegacyNormalizerCompatibilityTest()
+{
+    // tokenizer-v0001 (english_project_v1) must keep the historical per-line collapse and no final newline.
+    const std::filesystem::path root = TempRoot("mina_token_conversion_legacy_compat_test");
+    Mina::Tokenizer::TokenConversionConfig config = BuildFixtureConfig(root);
+    config.resume = false;
+    config.targetSectionCount = 1;
+    const std::string raw = "  indented\tline  \n\n\xE2\x80\x9Cquoted\xE2\x80\x9D  text\r\nlast\n";
+    WriteTextFile(config.inputRoot / "legacy.txt", raw);
+
+    const Mina::Tokenizer::TokenConversionPipeline pipeline;
+    const Mina::Tokenizer::TokenConversionResult result = pipeline.Run(config);
+    AssertTrue(result.completed, "Legacy conversion should complete.");
+    AssertTrue(result.normalizerName == "english_project_v1", "Legacy tokenizer should keep english_project_v1.");
+
+    std::istringstream lines(raw);
+    std::string line;
+    std::string joined;
+    bool first = true;
+    while (std::getline(lines, line))
+    {
+        if (!first)
+        {
+            joined.push_back('\n');
+        }
+        joined += Mina::Tokenizer::NormalizeForTokenizer(line);
+        first = false;
+    }
+    AssertTrue(joined == "indented line\n\n\"quoted\" text\nlast", "Legacy per-line expectation sanity check.");
+
+    const Mina::Tokenizer::SharedTokenizer tokenizer =
+        Mina::Tokenizer::SharedTokenizer::LoadFromFile(config.tokenizerRoot / "manifests" / "tokenizer" / "shared_tokenizer.model");
+    const std::vector<int> actual = ToIntIds(ReadTokenFile(config.outputRoot / "tokens" / "legacy.tokens.bin"));
+    AssertTrue(actual == tokenizer.EncodeNormalized(joined), "Legacy converter ids must be unchanged.");
+}
+
+void ExpectConversionThrows(const Mina::Tokenizer::TokenConversionConfig& config, const std::string& message)
+{
+    bool threw = false;
+    try
+    {
+        const Mina::Tokenizer::TokenConversionPipeline pipeline;
+        static_cast<void>(pipeline.Run(config));
+    }
+    catch (const std::exception&)
+    {
+        threw = true;
+    }
+    AssertTrue(threw, message);
+}
+
+void RunNormalizerFailClosedTest()
+{
+    const std::filesystem::path root = TempRoot("mina_token_conversion_normalizer_fail_closed_test");
+    const std::filesystem::path v0002 = V0002TokenizerSourceDirectory();
+
+    const std::string unknown = "made_up_normalizer";
+    Mina::Tokenizer::TokenConversionConfig config;
+    config.inputRoot = root / "input";
+    config.progressIntervalSeconds = 1;
+    config.workerCount = 1;
+    WriteTextFile(config.inputRoot / "a.txt", "  x\n");
+
+    config.tokenizerRoot = BuildShimTokenizerRoot(root / "unknown", v0002, &unknown);
+    config.outputRoot = root / "out-unknown";
+    ExpectConversionThrows(config, "Unknown normalizer_name in the tokenizer manifest must fail closed.");
+
+    const std::string removed;
+    config.tokenizerRoot = BuildShimTokenizerRoot(root / "missing", v0002, &removed);
+    config.outputRoot = root / "out-missing";
+    ExpectConversionThrows(config, "Missing normalizer_name in the tokenizer manifest must fail closed.");
+
+    // A progress file without normalizer_name (written by a pre-fix converter) must not be resumed.
+    config.tokenizerRoot = BuildShimTokenizerRoot(root / "good", v0002, nullptr);
+    config.outputRoot = root / "out-resume";
+    config.resume = true;
+    const Mina::Tokenizer::TokenConversionPipeline pipeline;
+    AssertTrue(pipeline.Run(config).completed, "Baseline style-preserving run should complete.");
+    std::string progress = ReadTextFile(config.outputRoot / "progress.json");
+    const std::size_t key = progress.find("  \"normalizer_name\"");
+    AssertTrue(key != std::string::npos, "progress.json should record normalizer_name.");
+    progress.erase(key, progress.find('\n', key) + 1 - key);
+    WriteTextFile(config.outputRoot / "progress.json", progress);
+    ExpectConversionThrows(config, "Resume must fail when progress.json lacks the matching normalizer_name.");
+}
 }
 
 int main()
@@ -272,6 +569,11 @@ int main()
         RunTokenizerVersionConsistencyCheckTest();
         RunReportGenerationSanityTest();
         RunParallelSectionConversionSanityTest();
+        RunStylePreservingNormalizerUnitTest();
+        RunLegacyNormalizerCompatibilityTest();
+        RunStylePreservingRoundTripAllModesTest();
+        RunNormalizerFailClosedTest();
+        std::cout << "token_conversion_tests: all tests passed\n";
         return 0;
     }
     catch (const std::exception& exception)

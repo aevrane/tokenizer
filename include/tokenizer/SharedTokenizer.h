@@ -16,7 +16,21 @@ struct TokenDefinition
     std::string piece;
 };
 
+inline constexpr const char* kLegacyEnglishNormalizerName = "english_project_v1";
+inline constexpr const char* kStylePreservingNormalizerName = "run3_style_preserving_v1";
+
+// Legacy english_project_v1 normalizer (tab/quote/dash/ellipsis rewrites, whitespace collapse, trim).
+// Behaviour is frozen: tokenizer-v0001 corpora and the training pipeline depend on it byte-for-byte.
 std::string NormalizeForTokenizer(const std::string& input);
+
+// run3_style_preserving_v1: strip one leading UTF-8 BOM, CRLF/CR -> LF, everything else unchanged.
+std::string NormalizeStylePreserving(const std::string& input);
+
+[[nodiscard]]
+bool IsSupportedNormalizerName(const std::string& normalizerName);
+
+// Dispatches on the tokenizer manifest's normalizer_name. Throws for unknown names (fail closed).
+std::string NormalizeForTokenizer(const std::string& input, const std::string& normalizerName);
 
 class SharedTokenizer
 {

@@ -215,6 +215,60 @@ std::string NormalizeForTokenizer(const std::string& input)
     return collapsed.substr(first);
 }
 
+std::string NormalizeStylePreserving(const std::string& input)
+{
+    std::string normalized;
+    normalized.reserve(input.size());
+
+    std::size_t index = 0;
+    if (input.size() >= 3
+        && static_cast<unsigned char>(input[0]) == 0xEF
+        && static_cast<unsigned char>(input[1]) == 0xBB
+        && static_cast<unsigned char>(input[2]) == 0xBF)
+    {
+        index = 3;
+    }
+
+    for (; index < input.size(); ++index)
+    {
+        const char character = input[index];
+        if (character == '\r')
+        {
+            normalized.push_back('\n');
+            if (index + 1 < input.size() && input[index + 1] == '\n')
+            {
+                ++index;
+            }
+            continue;
+        }
+
+        normalized.push_back(character);
+    }
+
+    return normalized;
+}
+
+bool IsSupportedNormalizerName(const std::string& normalizerName)
+{
+    return normalizerName == kLegacyEnglishNormalizerName
+        || normalizerName == kStylePreservingNormalizerName;
+}
+
+std::string NormalizeForTokenizer(const std::string& input, const std::string& normalizerName)
+{
+    if (normalizerName == kLegacyEnglishNormalizerName)
+    {
+        return NormalizeForTokenizer(input);
+    }
+
+    if (normalizerName == kStylePreservingNormalizerName)
+    {
+        return NormalizeStylePreserving(input);
+    }
+
+    throw std::runtime_error("Unsupported tokenizer normalizer: '" + normalizerName + "'");
+}
+
 struct SharedTokenizer::Impl
 {
     sentencepiece::SentencePieceProcessor processor;
