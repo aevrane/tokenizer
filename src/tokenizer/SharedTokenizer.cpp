@@ -1,5 +1,6 @@
 #include "tokenizer/SharedTokenizer.h"
 
+#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -162,7 +163,122 @@ std::string NormalizeForTokenizer(const std::string& input)
 
     normalized = ReplaceAll(normalized, "\r\n", "\n");
     normalized = ReplaceAll(normalized, "\r", "\n");
+    normalized = ReplaceAll(normalized, "\t", " ");
+    normalized = ReplaceAll(normalized, "\xE2\x80\x98", "'");
+    normalized = ReplaceAll(normalized, "\xE2\x80\x99", "'");
+    normalized = ReplaceAll(normalized, "\xE2\x80\x9C", "\"");
+    normalized = ReplaceAll(normalized, "\xE2\x80\x9D", "\"");
+    normalized = ReplaceAll(normalized, "\xE2\x80\x93", "-");
+    normalized = ReplaceAll(normalized, "\xE2\x80\x94", " - ");
+    normalized = ReplaceAll(normalized, "\xE2\x80\xA6", "...");
+
+    std::string collapsed;
+    collapsed.reserve(normalized.size());
+
+    bool previousSpace = false;
+    bool previousNewline = false;
+
+    for (char character : normalized)
+    {
+        if (character == '\n')
+        {
+            while (!collapsed.empty() && collapsed.back() == ' ')
+            {
+                collapsed.pop_back();
+            }
+
+            if (!previousNewline)
+            {
+                collapsed.push_back('\n');
+            }
+
+            previousSpace = false;
+            previousNewline = true;
+            continue;
+        }
+
+        if (std::isspace(static_cast<unsigned char>(character)) != 0)
+        {
+            if (!previousSpace && !previousNewline)
+            {
+                collapsed.push_back(' ');
+                previousSpace = true;
+            }
+
+            continue;
+        }
+
+        collapsed.push_back(character);
+        previousSpace = false;
+        previousNewline = false;
+    }
+
+    while (!collapsed.empty() && (collapsed.back() == ' ' || collapsed.back() == '\n'))
+    {
+        collapsed.pop_back();
+    }
+
+    std::size_t first = 0;
+    while (first < collapsed.size() && (collapsed[first] == ' ' || collapsed[first] == '\n'))
+    {
+        ++first;
+    }
+
+    return collapsed.substr(first);
+}
+
+std::string NormalizeStylePreserving(const std::string& input)
+{
+    std::string normalized;
+    normalized.reserve(input.size());
+
+    std::size_t index = 0;
+    if (input.size() >= 3
+        && static_cast<unsigned char>(input[0]) == 0xEF
+        && static_cast<unsigned char>(input[1]) == 0xBB
+        && static_cast<unsigned char>(input[2]) == 0xBF)
+    {
+        index = 3;
+    }
+
+    for (; index < input.size(); ++index)
+    {
+        const char character = input[index];
+        if (character == '\r')
+        {
+            normalized.push_back('\n');
+            if (index + 1 < input.size() && input[index + 1] == '\n')
+            {
+                ++index;
+            }
+            continue;
+        }
+
+        normalized.push_back(character);
+    }
+
     return normalized;
+}
+
+bool IsSupportedNormalizerName(const std::string& normalizerName)
+{
+    return normalizerName == kLegacyEnglishNormalizerName
+        || normalizerName == kStylePreservingNormalizerName;
+}
+
+std::string NormalizeForTokenizer(const std::string& input, const std::string& normalizerName)
+{
+    if (normalizerName == kLegacyEnglishNormalizerName)
+    {
+        return NormalizeForTokenizer(input);
+    }
+
+    if (normalizerName == kStylePreservingNormalizerName)
+    {
+        return NormalizeStylePreserving(input);
+    }
+
+    throw std::runtime_error("Unsupported tokenizer normalizer: '" + normalizerName + "'");
 }
 
 struct SharedTokenizer::Impl

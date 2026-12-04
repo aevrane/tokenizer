@@ -68,6 +68,7 @@ struct TokenizerIdentity
     std::string tokenizerId;
     std::string tokenizerVersion;
     std::string tokenizerModelHash;
+    std::string normalizerName;
     std::filesystem::path modelPath;
     std::filesystem::path manifestPath;
 };
@@ -86,6 +87,7 @@ struct ProgressState
     std::string tokenizerId;
     std::string tokenizerVersion;
     std::string tokenizerModelHash;
+    std::string normalizerName;
     std::string inputRoot;
     std::string outputRoot;
     std::string orderedFilesPath;
@@ -582,10 +584,19 @@ TokenizerIdentity LoadTokenizerIdentity(const std::filesystem::path& tokenizerRo
             "Shared tokenizer model SHA-256 does not match its manifest: expected "
             + declaredModelHash + ", actual " + identity.tokenizerModelHash);
     }
+    identity.normalizerName = ExtractJsonString(manifestText, "normalizer_name");
 
     if (identity.tokenizerId.empty() || identity.tokenizerVersion.empty())
     {
         throw std::runtime_error("Shared tokenizer manifest is missing tokenizer_id or tokenizer_version.");
+    }
+    if (identity.normalizerName.empty())
+    {
+        throw std::runtime_error("Shared tokenizer manifest is missing normalizer_name: " + identity.manifestPath.string());
+    }
+    if (!IsSupportedNormalizerName(identity.normalizerName))
+    {
+        throw std::runtime_error("Shared tokenizer manifest declares an unsupported normalizer_name: " + identity.normalizerName);
     }
 
     return identity;
@@ -740,6 +751,7 @@ std::string BuildProgressJson(const ProgressState& progress)
     stream << "  \"tokenizer_id\": " << QuoteJson(progress.tokenizerId) << ",\n";
     stream << "  \"tokenizer_version\": " << QuoteJson(progress.tokenizerVersion) << ",\n";
     stream << "  \"tokenizer_model_hash\": " << QuoteJson(progress.tokenizerModelHash) << ",\n";
+    stream << "  \"normalizer_name\": " << QuoteJson(progress.normalizerName) << ",\n";
     stream << "  \"input_root\": " << QuoteJson(progress.inputRoot) << ",\n";
     stream << "  \"output_root\": " << QuoteJson(progress.outputRoot) << ",\n";
     stream << "  \"ordered_files_path\": " << QuoteJson(progress.orderedFilesPath) << ",\n";
@@ -777,6 +789,7 @@ ProgressState ParseProgressJson(const std::string& json)
     progress.tokenizerId = ExtractJsonString(json, "tokenizer_id");
     progress.tokenizerVersion = ExtractJsonString(json, "tokenizer_version");
     progress.tokenizerModelHash = ExtractJsonString(json, "tokenizer_model_hash");
+    progress.normalizerName = ExtractJsonString(json, "normalizer_name");
     progress.inputRoot = ExtractJsonString(json, "input_root");
     progress.outputRoot = ExtractJsonString(json, "output_root");
     progress.orderedFilesPath = ExtractJsonString(json, "ordered_files_path");
@@ -919,6 +932,7 @@ std::string BuildManifestJson(
     stream << "  \"tokenizer_id\": " << QuoteJson(identity.tokenizerId) << ",\n";
     stream << "  \"tokenizer_version\": " << QuoteJson(identity.tokenizerVersion) << ",\n";
     stream << "  \"tokenizer_model_hash\": " << QuoteJson(identity.tokenizerModelHash) << ",\n";
+    stream << "  \"normalizer_name\": " << QuoteJson(identity.normalizerName) << ",\n";
     stream << "  \"token_id_type\": \"uint16_le\",\n";
     stream << "  \"input_root\": " << QuoteJson(config.inputRoot.string()) << ",\n";
     stream << "  \"output_root\": " << QuoteJson(config.outputRoot.string()) << ",\n";
@@ -1016,6 +1030,7 @@ std::string BuildReportMarkdown(
     stream << "- tokenizer identifier: `" << identity.tokenizerId << "`\n";
     stream << "- tokenizer version: `" << identity.tokenizerVersion << "`\n";
     stream << "- tokenizer model hash: `" << identity.tokenizerModelHash << "`\n";
+    stream << "- normalizer: `" << identity.normalizerName << "`\n";
     stream << "- input root: `" << config.inputRoot.string() << "`\n";
     stream << "- output root: `" << config.outputRoot.string() << "`\n";
     stream << "- total source files discovered: `" << discovered.size() << "`\n";
@@ -1380,6 +1395,58 @@ void CleanupPartialOutputsForFile(const TokenConversionConfig& config, const std
     RemoveIfExists(OutputPathForRelativeInput(config, relativeInputPath));
 }
 
+// Normalizes one line produced by std::getline for the converter.
+// english_project_v1: the frozen legacy per-line normalizer (unchanged behaviour).
+// run3_style_preserving_v1: joining the returned lines with '\n', plus a final '\n' when the file ends
+// with one (see AppendFinalNewlineIfRequired), reproduces NormalizeStylePreserving(whole file) exactly:
+// only a BOM at the very start of the file is removed, a CR before the LF delimiter is dropped (CRLF), and
+// any other CR becomes LF. Indentation, tabs, repeated spaces, blank lines and trailing whitespace survive.
+std::string NormalizeConverterLine(
+    const std::string& normalizerName,
+    const std::string& rawLine,
+    const bool isFirstLineOfFile,
+    const bool terminatedByNewline)
+{
+    if (normalizerName != kStylePreservingNormalizerName)
+    {
+        return NormalizeForTokenizer(rawLine, normalizerName);
+    }
+
+    std::size_t begin = 0;
+    if (isFirstLineOfFile
+        && rawLine.size() >= 3
+        && static_cast<unsigned char>(rawLine[0]) == 0xEF
+        && static_cast<unsigned char>(rawLine[1]) == 0xBB
+        && static_cast<unsigned char>(rawLine[2]) == 0xBF)
+    {
+        begin = 3;
+    }
+
+    std::size_t end = rawLine.size();
+    if (terminatedByNewline && end > begin && rawLine[end - 1] == '\r')
+    {
+        --end;
+    }
+
+    std::string normalized = rawLine.substr(begin, end - begin);
+    for (char& character : normalized)
+    {
+        if (character == '\r')
+        {
+            character = '\n';
+        }
+    }
+
+    return normalized;
+}
+
+// The legacy normalizer trims trailing newlines, so the final newline is only restored for
+// style-preserving tokenizers; legacy output stays byte-identical to earlier converter builds.
+bool ShouldAppendFinalNewline(const std::string& normalizerName, const bool lastLineTerminatedByNewline)
+{
+    return normalizerName == kStylePreservingNormalizerName && lastLineTerminatedByNewline;
+}
+
 std::size_t CountFileLines(const std::filesystem::path& path)
 {
     std::ifstream stream(path, std::ios::binary);
@@ -1405,6 +1472,7 @@ std::size_t CountFileLines(const std::filesystem::path& path)
 
 SectionReadResult ReadFileSections(
     const TokenConversionConfig& config,
+    const std::string& normalizerName,
     const DiscoveredFile& discoveredFile,
     RunState& runState,
     const std::function<void(const RunState&, bool)>& publishProgress)
@@ -1434,10 +1502,14 @@ SectionReadResult ReadFileSections(
     std::uint64_t nextDurableCheckpoint = checkpointBytes;
     Clock::time_point lastHeartbeat = Clock::now();
 
+    bool lastLineTerminatedByNewline = false;
     while (std::getline(inputStream, rawLine))
     {
+        const bool isFirstLine = runState.currentFileLinesProcessed == 0;
+        lastLineTerminatedByNewline = !inputStream.eof();
         ++runState.currentFileLinesProcessed;
-        const std::string normalizedLine = NormalizeForTokenizer(rawLine);
+        const std::string normalizedLine =
+            NormalizeConverterLine(normalizerName, rawLine, isFirstLine, lastLineTerminatedByNewline);
         if (!lineStartOffsets.empty())
         {
             normalizedText.push_back('\n');
@@ -1474,6 +1546,11 @@ SectionReadResult ReadFileSections(
     if (!inputStream.eof() && inputStream.fail())
     {
         throw std::runtime_error("Failed while reading input file: " + discoveredFile.relativePath);
+    }
+
+    if (!lineStartOffsets.empty() && ShouldAppendFinalNewline(normalizerName, lastLineTerminatedByNewline))
+    {
+        normalizedText.push_back('\n');
     }
 
     SectionReadResult result;
@@ -1538,6 +1615,7 @@ std::optional<int> FindUnknownTokenId(const SharedTokenizer& tokenizer)
 
 FileOutput ConvertSingleFileSequential(
     const TokenConversionConfig& config,
+    const std::string& normalizerName,
     const SharedTokenizer& tokenizer,
     const std::optional<int> unknownTokenId,
     const DiscoveredFile& discoveredFile,
@@ -1584,14 +1662,17 @@ FileOutput ConvertSingleFileSequential(
 
         while (std::getline(inputStream, rawLine))
         {
-            const std::string normalizedLine = NormalizeForTokenizer(rawLine);
+            const bool isFirstLine = runState.currentFileLinesProcessed == 0;
+            const bool terminatedByNewline = !inputStream.eof();
+            const std::string normalizedLine =
+                NormalizeConverterLine(normalizerName, rawLine, isFirstLine, terminatedByNewline);
             sectionText.append(normalizedLine);
 
             ++runState.currentFileLinesProcessed;
             ++linesInCurrentSection;
 
             const bool moreLinesRemain = runState.currentFileLinesProcessed < totalLines;
-            if (moreLinesRemain)
+            if (moreLinesRemain || ShouldAppendFinalNewline(normalizerName, terminatedByNewline))
             {
                 sectionText.push_back('\n');
             }
@@ -1688,6 +1769,7 @@ FileOutput ConvertSingleFileSequential(
 
 FileOutput ConvertSingleFileParallelSections(
     const TokenConversionConfig& config,
+    const std::string& normalizerName,
     const std::filesystem::path& tokenizerModelPath,
     const std::optional<int> unknownTokenId,
     const DiscoveredFile& discoveredFile,
@@ -1700,7 +1782,7 @@ FileOutput ConvertSingleFileParallelSections(
     std::filesystem::create_directories(finalPath.parent_path());
 
     const SectionReadResult readResult =
-        ReadFileSections(config, discoveredFile, runState, publishProgress);
+        ReadFileSections(config, normalizerName, discoveredFile, runState, publishProgress);
     const std::size_t sectionCount = readResult.sectionCount;
     const std::string& normalizedText = readResult.normalizedText;
     const std::vector<SectionBuffer>& sections = readResult.sections;
@@ -1897,6 +1979,7 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
     progress.tokenizerId = identity.tokenizerId;
     progress.tokenizerVersion = identity.tokenizerVersion;
     progress.tokenizerModelHash = identity.tokenizerModelHash;
+    progress.normalizerName = identity.normalizerName;
     progress.inputRoot = config.inputRoot.string();
     progress.outputRoot = config.outputRoot.string();
     progress.orderedFilesPath = OrderedFilesPath(config).string();
@@ -1916,6 +1999,15 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
             || progress.tokenizerModelHash != identity.tokenizerModelHash)
         {
             throw std::runtime_error("Progress file tokenizer metadata does not match the currently configured shared tokenizer.");
+        }
+        if (progress.normalizerName != identity.normalizerName)
+        {
+            // Progress files written before normalizer_name was recorded came from converter builds that always
+            // applied the legacy whitespace-collapsing normalizer; never mix those outputs with a different one.
+            throw std::runtime_error(
+                "Progress file normalizer_name ('" + progress.normalizerName
+                + "') does not match the shared tokenizer normalizer ('" + identity.normalizerName
+                + "'); rerun with --no-resume into a fresh output root.");
         }
         if (progress.inputRoot != config.inputRoot.string() || progress.outputRoot != config.outputRoot.string())
         {
@@ -2082,6 +2174,7 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
             {
                 const FileOutput output = ConvertSingleFileParallelSections(
                     config,
+                    identity.normalizerName,
                     identity.modelPath,
                     unknownTokenId,
                     file,
@@ -2248,6 +2341,7 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
         result.tokenizerId = identity.tokenizerId;
         result.tokenizerVersion = identity.tokenizerVersion;
         result.tokenizerModelHash = identity.tokenizerModelHash;
+        result.normalizerName = identity.normalizerName;
         result.totalFilesDiscovered = discovered.size();
         result.completedFileCount = progress.completedFileCount;
         result.skippedFileCount = progress.skippedFileCount;
@@ -2328,6 +2422,7 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
                 {
                     const FileOutput output = ConvertSingleFileSequential(
                         config,
+                        identity.normalizerName,
                         workerTokenizer,
                         workerUnknownTokenId,
                         file,
@@ -2491,6 +2586,7 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
     result.tokenizerId = identity.tokenizerId;
     result.tokenizerVersion = identity.tokenizerVersion;
     result.tokenizerModelHash = identity.tokenizerModelHash;
+    result.normalizerName = identity.normalizerName;
     result.totalFilesDiscovered = discovered.size();
     result.completedFileCount = progress.completedFileCount;
     result.skippedFileCount = progress.skippedFileCount;
