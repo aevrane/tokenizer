@@ -20,7 +20,9 @@ inline constexpr const char* kLegacyEnglishNormalizerName = "english_project_v1"
 inline constexpr const char* kStylePreservingNormalizerName = "run3_style_preserving_v1";
 
 // Legacy english_project_v1 normalizer (tab/quote/dash/ellipsis rewrites, whitespace collapse, trim).
-// Behaviour is frozen: tokenizer-v0001 corpora and the training pipeline depend on it byte-for-byte.
+// Behaviour is frozen byte-for-byte (body identical to trained_tokenizer 3b70a19): tokenizer-v0001 models,
+// tokenizer-v0001 corpora and parquet ingestion depend on it. New code should call the two-argument
+// dispatcher with an explicit normalizer name instead.
 std::string NormalizeForTokenizer(const std::string& input);
 
 // run3_style_preserving_v1: strip one leading UTF-8 BOM, CRLF/CR -> LF, everything else unchanged.
@@ -44,12 +46,25 @@ public:
         const std::string& normalizerName);
 
 public:
+    // Loads modelPath and takes normalizer_name from shared_tokenizer.manifest.json in the same directory.
+    // Fails closed when the manifest is missing, declares no or an unsupported normalizer_name, or its
+    // model identity (tokenizer_type, model_sha256 when declared) does not match the model file.
     [[nodiscard]]
     static SharedTokenizer LoadFromFile(const std::filesystem::path& modelPath);
 
+    // Same checks as LoadFromFile(modelPath) with an explicit manifest location, for models stored away
+    // from their manifest.
     [[nodiscard]]
-    static SharedTokenizer LoadFromString(const std::string& serializedModel);
+    static SharedTokenizer LoadFromFile(
+        const std::filesystem::path& modelPath,
+        const std::filesystem::path& manifestPath);
 
+    // Serialized SentencePiece loads carry no manifest, so the caller must name the normalizer explicitly.
+    // Throws for unsupported normalizer names.
+    [[nodiscard]]
+    static SharedTokenizer LoadFromString(const std::string& serializedModel, const std::string& normalizerName);
+
+    // Applies this tokenizer's own normalizer (GetNormalizerName()) before encoding.
     [[nodiscard]]
     std::vector<int> Encode(const std::string& input) const;
 

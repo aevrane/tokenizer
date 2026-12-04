@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "tokenizer/SharedTokenizer.h"
+
 namespace Mina::Tokenizer
 {
 struct ParquetIngestConfig
@@ -26,6 +28,11 @@ struct ParquetIngestConfig
     bool stopOnFileError = false;
     std::size_t maxFiles = 0;
     std::size_t maxBatches = 0;
+    // Normalizer applied to every extracted text row; recorded as normalizer_name in the progress checkpoint,
+    // ingest manifest and report. Only english_project_v1 (the legacy normalizer that produced the
+    // tokenizer-v0001 corpus) is accepted for now; anything else is refused before any output is touched.
+    // Resume refuses a checkpoint whose normalizer_name is missing or differs from this value.
+    std::string normalizerName = kLegacyEnglishNormalizerName;
 };
 
 struct ParquetIngestResult

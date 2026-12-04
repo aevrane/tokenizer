@@ -42,6 +42,10 @@ struct TokenizerTrainingConfig
     int sentencePieceMinLogLevel = 1;
     bool reuseCorpusIndex = true;
     std::vector<std::string> specialTokens = {"<pad>", "<bos>", "<eos>", "<unk>"};
+    // Normalizer applied to every training/held-out/index/sample text and recorded as the trained model's
+    // normalizer_name. Only run3_style_preserving_v1 is accepted: the emitted normalizer rules JSON
+    // (BuildNormalizerRulesJson) is hard-coded for it, so any other value is refused before training starts.
+    std::string normalizerName = kStylePreservingNormalizerName;
 };
 
 struct TokenizerSourceFile

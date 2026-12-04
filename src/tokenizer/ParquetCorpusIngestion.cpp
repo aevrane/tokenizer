@@ -68,6 +68,7 @@ struct ProgressState
 {
     std::string status = "running";
     std::string discoveryChecksum;
+    std::string normalizerName;
     std::string currentFileRelativePath;
     std::string lastSuccessfulFlushUtc;
     std::size_t discoveryCount = 0;
@@ -445,6 +446,7 @@ std::string BuildProgressJson(const ProgressState& progress)
     stream << "{\n";
     stream << "  \"status\": " << QuoteJson(progress.status) << ",\n";
     stream << "  \"discovery_checksum\": " << QuoteJson(progress.discoveryChecksum) << ",\n";
+    stream << "  \"normalizer_name\": " << QuoteJson(progress.normalizerName) << ",\n";
     stream << "  \"current_file_relative_path\": " << QuoteJson(progress.currentFileRelativePath) << ",\n";
     stream << "  \"last_successful_flush_utc\": " << QuoteJson(progress.lastSuccessfulFlushUtc) << ",\n";
     stream << "  \"discovery_count\": " << progress.discoveryCount << ",\n";
@@ -468,6 +470,7 @@ ProgressState ParseProgressJson(const std::string& json)
     ProgressState progress;
     progress.status = ExtractJsonString(json, "status");
     progress.discoveryChecksum = ExtractJsonString(json, "discovery_checksum");
+    progress.normalizerName = ExtractJsonString(json, "normalizer_name");
     progress.currentFileRelativePath = ExtractJsonString(json, "current_file_relative_path");
     progress.lastSuccessfulFlushUtc = ExtractJsonString(json, "last_successful_flush_utc");
     progress.discoveryCount = static_cast<std::size_t>(ExtractJsonUnsigned(json, "discovery_count"));
@@ -813,6 +816,7 @@ std::string BuildManifestJson(
     stream << "  \"parquet_root\": " << QuoteJson(config.parquetRoot.generic_string()) << ",\n";
     stream << "  \"output_root\": " << QuoteJson(config.outputRoot.generic_string()) << ",\n";
     stream << "  \"status\": " << QuoteJson(progress.status) << ",\n";
+    stream << "  \"normalizer_name\": " << QuoteJson(progress.normalizerName) << ",\n";
     stream << "  \"resume_enabled\": " << (config.resume ? "true" : "false") << ",\n";
     stream << "  \"discovered_file_count\": " << discovered.size() << ",\n";
     stream << "  \"completed_file_count\": " << progress.completedFileCount << ",\n";
@@ -914,6 +918,7 @@ std::string BuildReportMarkdown(
     stream << "- parquet root: `" << config.parquetRoot.generic_string() << "`\n";
     stream << "- output root: `" << config.outputRoot.generic_string() << "`\n";
     stream << "- status: `" << progress.status << "`\n";
+    stream << "- normalizer: `" << progress.normalizerName << "`\n";
     stream << "- parquet files discovered: `" << discovered.size() << "`\n";
     stream << "- parquet files processed: `" << (progress.completedFileCount + progress.skippedFileCount) << "`\n";
     stream << "- parquet files completed: `" << progress.completedFileCount << "`\n";
@@ -1016,6 +1021,7 @@ std::uint64_t WriteBatchText(
     const std::filesystem::path& outputRoot,
     ProgressState& progress,
     const std::shared_ptr<arrow::Array>& array,
+    const std::string& normalizerName,
     std::uint64_t& textRowsWritten)
 {
     std::string batchText;
@@ -1023,7 +1029,7 @@ std::uint64_t WriteBatchText(
 
     for (std::int64_t rowIndex = 0; rowIndex < array->length(); ++rowIndex)
     {
-        const std::string normalized = NormalizeForTokenizer(ExtractStringValue(array, rowIndex));
+        const std::string normalized = NormalizeForTokenizer(ExtractStringValue(array, rowIndex), normalizerName);
         if (normalized.empty())
         {
             continue;
@@ -1081,14 +1087,17 @@ void MaybeRotateShard(
     progress.currentOutputShardBytes = 0;
 }
 
-std::uint64_t EstimateBatchBytes(const std::shared_ptr<arrow::Array>& array, std::uint64_t& estimatedTextRows)
+std::uint64_t EstimateBatchBytes(
+    const std::shared_ptr<arrow::Array>& array,
+    const std::string& normalizerName,
+    std::uint64_t& estimatedTextRows)
 {
     std::uint64_t estimatedBytes = 0;
     estimatedTextRows = 0;
 
     for (std::int64_t rowIndex = 0; rowIndex < array->length(); ++rowIndex)
     {
-        const std::string normalized = NormalizeForTokenizer(ExtractStringValue(array, rowIndex));
+        const std::string normalized = NormalizeForTokenizer(ExtractStringValue(array, rowIndex), normalizerName);
         if (normalized.empty())
         {
             continue;
@@ -1158,6 +1167,14 @@ ParquetIngestResult ParquetCorpusIngestor::Run(const ParquetIngestConfig& config
         throw std::runtime_error("Parquet ingest shard size must be greater than zero.");
     }
 
+    // Parquet ingestion is legacy-only for now: it feeds the english_project_v1 corpus. Refuse anything else
+    // before discovery so no output (progress, shards, logs) is touched.
+    if (config.normalizerName != kLegacyEnglishNormalizerName)
+    {
+        throw std::runtime_error("Parquet ingest normalizer '" + config.normalizerName
+            + "' is not supported; only '" + std::string(kLegacyEnglishNormalizerName) + "' is allowed.");
+    }
+
     const ScopedSignalHandler signalHandler;
     const std::vector<DiscoveredFile> discovered = DiscoverParquetFiles(config);
     const std::string discoveryChecksum = BuildDiscoveryChecksum(discovered);
@@ -1179,6 +1196,17 @@ ParquetIngestResult ParquetCorpusIngestor::Run(const ParquetIngestConfig& config
     if (config.resume && std::filesystem::exists(progressPath))
     {
         progress = ParseProgressJson(ReadFile(progressPath));
+        // Checked before RestoreCorpusShards so a refused resume never truncates existing shards.
+        if (progress.normalizerName.empty())
+        {
+            throw std::runtime_error("Resume checkpoint " + progressPath.string()
+                + " records no normalizer_name; refusing to resume (start a fresh run with --no-resume).");
+        }
+        if (progress.normalizerName != config.normalizerName)
+        {
+            throw std::runtime_error("Resume checkpoint normalizer '" + progress.normalizerName
+                + "' does not match the configured normalizer '" + config.normalizerName + "'.");
+        }
         if (progress.discoveryChecksum != discoveryChecksum || progress.discoveryCount != discovered.size())
         {
             throw std::runtime_error("Resume checkpoint does not match the current Parquet discovery set.");
@@ -1196,6 +1224,7 @@ ParquetIngestResult ParquetCorpusIngestor::Run(const ParquetIngestConfig& config
     {
         progress.status = "running";
         progress.discoveryChecksum = discoveryChecksum;
+        progress.normalizerName = config.normalizerName;
         progress.discoveryCount = discovered.size();
         progress.lastSuccessfulFlushUtc = UtcTimestampNow();
         RestoreCorpusShards(config.outputRoot, 0, 0);
@@ -1292,12 +1321,12 @@ ParquetIngestResult ParquetCorpusIngestor::Run(const ParquetIngestConfig& config
 
                     const std::shared_ptr<arrow::Array> textArray = batch->column(0);
                     std::uint64_t estimatedTextRows = 0;
-                    const std::uint64_t estimatedBatchBytes = EstimateBatchBytes(textArray, estimatedTextRows);
+                    const std::uint64_t estimatedBatchBytes = EstimateBatchBytes(textArray, config.normalizerName, estimatedTextRows);
                     MaybeRotateShard(config, progress, estimatedBatchBytes);
 
                     const std::uint64_t rowsInBatch = static_cast<std::uint64_t>(batch->num_rows());
                     std::uint64_t textRowsWritten = 0;
-                    const std::uint64_t writtenBytes = WriteBatchText(config.outputRoot, progress, textArray, textRowsWritten);
+                    const std::uint64_t writtenBytes = WriteBatchText(config.outputRoot, progress, textArray, config.normalizerName, textRowsWritten);
 
                     progress.totalRowsProcessed += rowsInBatch;
                     fileStats.rowsProcessed += rowsInBatch;

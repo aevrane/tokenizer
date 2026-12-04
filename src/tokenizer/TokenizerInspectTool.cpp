@@ -25,10 +25,13 @@ void ConfigureConsoleUtf8()
 void PrintUsage()
 {
     std::cout
-        << "Usage: tokenizer_inspect_tool [--model-path <path>] [--text <value>] [--text-file <path>]\n"
-        << "                            [--token-file <path>] [--token-count <count>]\n"
+        << "Usage: tokenizer_inspect_tool [--model-path <path>] [--manifest <path>] [--text <value>]\n"
+        << "                            [--text-file <path>] [--token-file <path>] [--token-count <count>]\n"
         << "Defaults:\n"
-        << "  model-path: C:\\Tokenizer\\manifests\\tokenizer\\shared_tokenizer.model\n";
+        << "  model-path: C:\\Tokenizer\\manifests\\tokenizer\\shared_tokenizer.model\n"
+        << "  manifest:   shared_tokenizer.manifest.json next to the model\n"
+        << "The normalizer is always the one declared by the manifest's normalizer_name; there is no override.\n"
+        << "A missing manifest, or one without a supported normalizer_name, is an error.\n";
 }
 
 std::string ReadTextFile(const std::filesystem::path& path)
@@ -74,6 +77,7 @@ int main(int argc, char** argv)
         ConfigureConsoleUtf8();
 
         std::filesystem::path modelPath = std::filesystem::path("C:\\Tokenizer\\manifests\\tokenizer\\shared_tokenizer.model");
+        std::filesystem::path manifestPath;
         std::filesystem::path tokenFilePath;
         std::string text = "The available inputs do not provide enough evidence, so the shell should preserve uncertainty.";
         std::size_t tokenCount = 0;
@@ -95,6 +99,10 @@ int main(int argc, char** argv)
                 if ((argument == "--model-path" || argument == "--model") && index + 1 < argc)
                 {
                     modelPath = std::filesystem::path(argv[++index]);
+                }
+                else if (argument == "--manifest" && index + 1 < argc)
+                {
+                    manifestPath = std::filesystem::path(argv[++index]);
                 }
                 else if (argument == "--text" && index + 1 < argc)
                 {
@@ -125,16 +133,21 @@ int main(int argc, char** argv)
             }
         }
 
-        const Mina::Tokenizer::SharedTokenizer tokenizer = Mina::Tokenizer::SharedTokenizer::LoadFromFile(modelPath);
+        const Mina::Tokenizer::SharedTokenizer tokenizer =
+            manifestPath.empty()
+                ? Mina::Tokenizer::SharedTokenizer::LoadFromFile(modelPath)
+                : Mina::Tokenizer::SharedTokenizer::LoadFromFile(modelPath, manifestPath);
         const std::vector<int> tokenIds =
             decodeTokenFile
                 ? ReadTokenFile(tokenFilePath, tokenCount)
                 : tokenizer.Encode(text);
         const std::vector<std::string> tokenPieces = tokenizer.DescribeTokens(tokenIds);
 
+        std::cout << "normalizer_name: " << tokenizer.GetNormalizerName() << '\n';
         if (!decodeTokenFile)
         {
-            std::cout << "normalized: " << Mina::Tokenizer::NormalizeForTokenizer(text) << '\n';
+            std::cout << "normalized: "
+                      << Mina::Tokenizer::NormalizeForTokenizer(text, tokenizer.GetNormalizerName()) << '\n';
         }
         std::cout << "decoded: " << tokenizer.Decode(tokenIds) << '\n';
         std::cout << "vocab_size: " << tokenizer.GetVocabSize() << '\n';

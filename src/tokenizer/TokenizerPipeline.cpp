@@ -448,12 +448,13 @@ private:
 
 void AddHeldOutText(
     BuiltCorpus& corpus,
+    const std::string& normalizerName,
     TokenizerSourceKind kind,
     const std::string& sourceLabel,
     const std::string& split,
     const std::string& text)
 {
-    const std::string normalizedText = NormalizeForTokenizer(text);
+    const std::string normalizedText = NormalizeForTokenizer(text, normalizerName);
     if (normalizedText.empty())
     {
         return;
@@ -719,8 +720,9 @@ private:
 class MultiFileSentenceIterator final : public sentencepiece::SentenceIterator
 {
 public:
-    explicit MultiFileSentenceIterator(const std::vector<TokenizerInputFile>& filesIn)
-        : files(filesIn)
+    MultiFileSentenceIterator(const std::vector<TokenizerInputFile>& filesIn, std::string normalizerNameIn)
+        : files(filesIn),
+          normalizerName(std::move(normalizerNameIn))
     {
         Advance();
     }
@@ -779,7 +781,7 @@ private:
                 rawLine.pop_back();
             }
 
-            const std::string normalized = NormalizeForTokenizer(rawLine);
+            const std::string normalized = NormalizeForTokenizer(rawLine, normalizerName);
             if (normalized.empty())
             {
                 continue;
@@ -821,6 +823,7 @@ private:
 
 private:
     std::vector<TokenizerInputFile> files;
+    std::string normalizerName;
     std::ifstream stream;
     std::size_t nextFileIndex = 0;
     std::string currentValue;
@@ -896,7 +899,7 @@ CorpusIndexData ScanCorpusIndexData(
             ++recordCount;
             ++scannedCorpusLines;
 
-            const std::string normalized = NormalizeForTokenizer(rawLine);
+            const std::string normalized = NormalizeForTokenizer(rawLine, config.normalizerName);
             if (!normalized.empty())
             {
                 ++includedCount;
@@ -1124,7 +1127,7 @@ BuiltCorpus BuildCorpus(
                                       const std::string& text,
                                       std::size_t weight)
         {
-            const std::string normalized = NormalizeForTokenizer(text);
+            const std::string normalized = NormalizeForTokenizer(text, config.normalizerName);
             if (normalized.empty())
             {
                 return;
@@ -1132,7 +1135,8 @@ BuiltCorpus BuildCorpus(
 
             if (split == "Validation" || split == "Test")
             {
-                AddHeldOutText(corpus, TokenizerSourceKind::HeldOutSample, exampleLabel, split, normalized);
+                AddHeldOutText(
+                    corpus, config.normalizerName, TokenizerSourceKind::HeldOutSample, exampleLabel, split, normalized);
                 return;
             }
 
@@ -1316,7 +1320,7 @@ SentencePieceTrainingResult TrainSentencePieceModel(
                 rawLine.pop_back();
             }
 
-            const std::string normalized = NormalizeForTokenizer(rawLine);
+            const std::string normalized = NormalizeForTokenizer(rawLine, config.normalizerName);
             if (normalized.empty())
             {
                 continue;
@@ -1556,6 +1560,18 @@ std::string BuildConfigJson(const TokenizerTrainingConfig& config)
     return stream.str();
 }
 
+// BuildNormalizerRulesJson below describes run3_style_preserving_v1 only, so training with any other
+// normalizer would emit artifacts whose rules file contradicts the text the model was trained on.
+void RequireRun3TrainingNormalizer(const TokenizerTrainingConfig& config)
+{
+    if (config.normalizerName != kStylePreservingNormalizerName)
+    {
+        throw std::runtime_error(
+            "Tokenizer training only supports normalizer '" + std::string(kStylePreservingNormalizerName)
+            + "' (normalizer rules are hard-coded for it); refusing '" + config.normalizerName + "'.");
+    }
+}
+
 std::string BuildNormalizerRulesJson()
 {
     std::ostringstream stream;
@@ -1730,7 +1746,7 @@ std::vector<TokenizerSample> BuildReportSamples(const SharedTokenizer& tokenizer
         sample.label = entry.first;
         sample.category = entry.first;
         sample.inputText = entry.second;
-        sample.normalizedText = NormalizeForTokenizer(entry.second);
+        sample.normalizedText = NormalizeForTokenizer(entry.second, tokenizer.GetNormalizerName());
         sample.tokenIds = tokenizer.Encode(entry.second);
         sample.decodedText = tokenizer.Decode(sample.tokenIds);
         sample.tokenPieces = tokenizer.DescribeTokens(sample.tokenIds);
@@ -1844,6 +1860,7 @@ std::string BuildSamplesMarkdown(const std::vector<TokenizerSample>& samples)
 
 TokenizerCorpusIndexStatus TokenizerTrainer::EnsureCorpusIndex(const TokenizerTrainingConfig& config) const
 {
+    RequireRun3TrainingNormalizer(config);
     std::unique_ptr<TrainingProgressReporter> reporter;
     if (!config.progressRoot.empty())
     {
@@ -1900,6 +1917,7 @@ TokenizerArtifacts TokenizerTrainer::BuildArtifacts(
     {
         throw std::runtime_error("Tokenizer target vocab size must exceed the special-token count.");
     }
+    RequireRun3TrainingNormalizer(config);
     try
     {
         if (reporter != nullptr)
@@ -1914,7 +1932,8 @@ TokenizerArtifacts TokenizerTrainer::BuildArtifacts(
             reporter->SetTotalFiles(corpus.trainingFiles.size());
         }
         const SentencePieceTrainingResult trainingResult = TrainSentencePieceModel(corpus, config, reporter.get());
-        const SharedTokenizer tokenizer = SharedTokenizer::LoadFromString(trainingResult.serializedModel);
+        const SharedTokenizer tokenizer =
+            SharedTokenizer::LoadFromString(trainingResult.serializedModel, config.normalizerName);
         if (config.specialTokens == GetRun3ArchitecturalTokens())
         {
             ValidateRun3SpecialTokenIds(tokenizer);
@@ -1922,7 +1941,13 @@ TokenizerArtifacts TokenizerTrainer::BuildArtifacts(
 
         TokenizerManifest manifest;
         manifest.tokenizerType = tokenizer.GetTokenizerType();
-        manifest.normalizerName = tokenizer.GetNormalizerName();
+        manifest.normalizerName = config.normalizerName;
+        if (tokenizer.GetNormalizerName() != manifest.normalizerName)
+        {
+            throw std::runtime_error(
+                "Trained tokenizer normalizer '" + tokenizer.GetNormalizerName()
+                + "' does not match the training configuration normalizer '" + manifest.normalizerName + "'.");
+        }
         manifest.requestedVocabSize = config.targetVocabSize;
         manifest.learnedVocabSize = tokenizer.GetVocabSize();
         manifest.specialTokenCount = tokenizer.GetSpecialTokenIds().size();

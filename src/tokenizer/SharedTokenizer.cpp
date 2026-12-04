@@ -2,11 +2,13 @@
 
 #include <cctype>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
 
 #include "sentencepiece_processor.h"
+#include "tokenizer/StrongHash.h"
 
 namespace Mina::Tokenizer
 {
@@ -75,6 +77,81 @@ int HexValue(char character)
     }
 
     throw std::runtime_error("Invalid hex digit in tokenizer model.");
+}
+
+std::string ReadBinaryFile(const std::filesystem::path& path, const std::string& description)
+{
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream.is_open())
+    {
+        throw std::runtime_error("Unable to open " + description + ": " + path.string());
+    }
+
+    std::ostringstream buffer;
+    buffer << stream.rdbuf();
+    if (!stream.good() && !stream.eof())
+    {
+        throw std::runtime_error("Unable to read " + description + ": " + path.string());
+    }
+    return buffer.str();
+}
+
+// Reads a top-level-style `"key": "value"` pair from a tokenizer manifest. Returns nullopt when the key is
+// absent. Fails closed when the key occurs more than once (ambiguous) or its value is not a plain JSON string
+// without escapes (normalizer names, tokenizer types and hex hashes never need escaping).
+std::optional<std::string> ExtractManifestString(
+    const std::string& json,
+    const std::string& key,
+    const std::filesystem::path& manifestPath)
+{
+    const std::string quotedKey = "\"" + key + "\"";
+    const std::size_t keyPosition = json.find(quotedKey);
+    if (keyPosition == std::string::npos)
+    {
+        return std::nullopt;
+    }
+    if (json.find(quotedKey, keyPosition + quotedKey.size()) != std::string::npos)
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest declares \"" + key + "\" more than once: " + manifestPath.string());
+    }
+
+    std::size_t position = keyPosition + quotedKey.size();
+    const auto skipWhitespace = [&]()
+    {
+        while (position < json.size()
+            && (json[position] == ' ' || json[position] == '\t' || json[position] == '\n' || json[position] == '\r'))
+        {
+            ++position;
+        }
+    };
+
+    skipWhitespace();
+    if (position >= json.size() || json[position] != ':')
+    {
+        throw std::runtime_error("Malformed \"" + key + "\" entry in tokenizer manifest: " + manifestPath.string());
+    }
+    ++position;
+    skipWhitespace();
+    if (position >= json.size() || json[position] != '"')
+    {
+        throw std::runtime_error(
+            "Tokenizer manifest \"" + key + "\" must be a JSON string: " + manifestPath.string());
+    }
+    ++position;
+
+    const std::size_t end = json.find('"', position);
+    if (end == std::string::npos)
+    {
+        throw std::runtime_error("Unterminated \"" + key + "\" value in tokenizer manifest: " + manifestPath.string());
+    }
+    const std::string value = json.substr(position, end - position);
+    if (value.find('\\') != std::string::npos || value.find('\n') != std::string::npos)
+    {
+        throw std::runtime_error(
+            "Tokenizer manifest \"" + key + "\" contains an escape or newline: " + manifestPath.string());
+    }
+    return value;
 }
 
 void CheckSentencePieceStatus(const sentencepiece::util::Status& status, const std::string& context)
@@ -299,6 +376,10 @@ SharedTokenizer::SharedTokenizer(
       normalizerName(normalizerNameIn),
       impl(std::make_shared<Impl>())
 {
+    if (!IsSupportedNormalizerName(normalizerName))
+    {
+        throw std::runtime_error("Unsupported tokenizer normalizer: '" + normalizerName + "'");
+    }
     CheckSentencePieceStatus(
         impl->processor.LoadFromSerializedProto(serializedModel),
         "Unable to load serialized SentencePiece model");
@@ -306,22 +387,79 @@ SharedTokenizer::SharedTokenizer(
 
 SharedTokenizer SharedTokenizer::LoadFromFile(const std::filesystem::path& modelPath)
 {
-    std::ifstream stream(modelPath, std::ios::binary);
-    if (!stream.is_open())
-    {
-        throw std::runtime_error("Unable to open tokenizer model: " + modelPath.string());
-    }
-
-    std::ostringstream buffer;
-    buffer << stream.rdbuf();
-    return LoadFromString(buffer.str());
+    return LoadFromFile(modelPath, modelPath.parent_path() / "shared_tokenizer.manifest.json");
 }
 
-SharedTokenizer SharedTokenizer::LoadFromString(const std::string& serializedModel)
+SharedTokenizer SharedTokenizer::LoadFromFile(
+    const std::filesystem::path& modelPath,
+    const std::filesystem::path& manifestPath)
+{
+    const std::string serialized = ReadBinaryFile(modelPath, "tokenizer model");
+    if (!std::filesystem::exists(manifestPath))
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest is missing: " + manifestPath.string()
+            + " (required to select the normalizer for " + modelPath.string() + ")");
+    }
+    const std::string manifestText = ReadBinaryFile(manifestPath, "tokenizer manifest");
+
+    const std::optional<std::string> normalizerName =
+        ExtractManifestString(manifestText, "normalizer_name", manifestPath);
+    if (!normalizerName || normalizerName->empty())
+    {
+        throw std::runtime_error("Shared tokenizer manifest is missing normalizer_name: " + manifestPath.string());
+    }
+    if (!IsSupportedNormalizerName(*normalizerName))
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest declares an unsupported normalizer_name '" + *normalizerName
+            + "': " + manifestPath.string());
+    }
+
+    // Manifest/model identity. tokenizer-v0001 manifests carry no model hash; every manifest written by the
+    // v0002 training pipeline does (hashes.model_sha256), and it must match the bytes actually loaded.
+    const std::optional<std::string> declaredType =
+        ExtractManifestString(manifestText, "tokenizer_type", manifestPath);
+    if (declaredType && *declaredType != "sentencepiece_bpe_v1")
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest tokenizer_type '" + *declaredType
+            + "' is not a SentencePiece model: " + manifestPath.string());
+    }
+    const std::optional<std::string> declaredModelHash =
+        ExtractManifestString(manifestText, "model_sha256", manifestPath);
+    if (declaredModelHash)
+    {
+        const std::string actualModelHash = Sha256Hex(serialized);
+        if (*declaredModelHash != actualModelHash)
+        {
+            throw std::runtime_error(
+                "Shared tokenizer model SHA-256 does not match its manifest " + manifestPath.string()
+                + ": expected " + *declaredModelHash + ", actual " + actualModelHash);
+        }
+    }
+
+    if (serialized.rfind("MODEL_VERSION\t", 0) == 0)
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest " + manifestPath.string()
+            + " describes a SentencePiece model, but the model file is a legacy text model: " + modelPath.string());
+    }
+
+    return LoadFromString(serialized, *normalizerName);
+}
+
+SharedTokenizer SharedTokenizer::LoadFromString(const std::string& serializedModel, const std::string& normalizerName)
 {
     if (serializedModel.rfind("MODEL_VERSION\t", 0) == 0)
     {
         return LoadLegacyTextModel(serializedModel);
+    }
+
+    if (!IsSupportedNormalizerName(normalizerName))
+    {
+        throw std::runtime_error(
+            "Unsupported tokenizer normalizer for serialized SentencePiece load: '" + normalizerName + "'");
     }
 
     auto impl = std::make_shared<Impl>();
@@ -332,7 +470,7 @@ SharedTokenizer SharedTokenizer::LoadFromString(const std::string& serializedMod
     SharedTokenizer tokenizer;
     tokenizer.serializedModel = serializedModel;
     tokenizer.tokenizerType = "sentencepiece_bpe_v1";
-    tokenizer.normalizerName = "run3_style_preserving_v1";
+    tokenizer.normalizerName = normalizerName;
     tokenizer.specialTokenIds = BuildSpecialTokenIds(impl->processor);
     tokenizer.tokens = BuildTokenDefinitions(impl->processor);
     tokenizer.impl = std::move(impl);
@@ -348,7 +486,7 @@ std::vector<int> SharedTokenizer::Encode(const std::string& input) const
 
     std::vector<int> tokenIds;
     CheckSentencePieceStatus(
-        impl->processor.Encode(NormalizeForTokenizer(input), &tokenIds),
+        impl->processor.Encode(NormalizeForTokenizer(input, normalizerName), &tokenIds),
         "Tokenizer encode failed");
     return tokenIds;
 }
@@ -463,7 +601,7 @@ SharedTokenizer SharedTokenizer::LoadLegacyTextModel(const std::string& serializ
     std::istringstream stream(serializedLegacyModel);
     std::string line;
     std::string tokenizerType = "byte_bpe_v1";
-    std::string normalizerName = "run3_style_preserving_v1";
+    std::string normalizerName = kLegacyEnglishNormalizerName;
     std::vector<TokenDefinition> legacyTokens;
     std::map<std::string, int> legacySpecialTokenIds;
 

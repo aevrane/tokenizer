@@ -1447,6 +1447,18 @@ bool ShouldAppendFinalNewline(const std::string& normalizerName, const bool last
     return normalizerName == kStylePreservingNormalizerName && lastLineTerminatedByNewline;
 }
 
+// Every tokenizer instance the converter encodes with must apply exactly the normalizer the converter uses to
+// build its line text and records in progress/manifest/report.
+void RequireTokenizerNormalizer(const SharedTokenizer& tokenizer, const std::string& expectedNormalizerName)
+{
+    if (tokenizer.GetNormalizerName() != expectedNormalizerName)
+    {
+        throw std::runtime_error(
+            "Converter tokenizer normalizer mismatch: tokenizer reports '" + tokenizer.GetNormalizerName()
+            + "', tokenizer identity declares '" + expectedNormalizerName + "'.");
+    }
+}
+
 std::size_t CountFileLines(const std::filesystem::path& path)
 {
     std::ifstream stream(path, std::ios::binary);
@@ -1771,6 +1783,7 @@ FileOutput ConvertSingleFileParallelSections(
     const TokenConversionConfig& config,
     const std::string& normalizerName,
     const std::filesystem::path& tokenizerModelPath,
+    const std::filesystem::path& tokenizerManifestPath,
     const std::optional<int> unknownTokenId,
     const DiscoveredFile& discoveredFile,
     RunState& runState,
@@ -1799,7 +1812,9 @@ FileOutput ConvertSingleFileParallelSections(
         {
             try
             {
-                const SharedTokenizer workerTokenizer = SharedTokenizer::LoadFromFile(tokenizerModelPath);
+                const SharedTokenizer workerTokenizer =
+                    SharedTokenizer::LoadFromFile(tokenizerModelPath, tokenizerManifestPath);
+                RequireTokenizerNormalizer(workerTokenizer, normalizerName);
                 ValidateTokenizerForUint16(workerTokenizer);
 
                 RunState workerRunState = runState;
@@ -1966,7 +1981,8 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
     std::filesystem::create_directories(config.outputRoot);
 
     const TokenizerIdentity identity = LoadTokenizerIdentity(config.tokenizerRoot);
-    const SharedTokenizer tokenizer = SharedTokenizer::LoadFromFile(identity.modelPath);
+    const SharedTokenizer tokenizer = SharedTokenizer::LoadFromFile(identity.modelPath, identity.manifestPath);
+    RequireTokenizerNormalizer(tokenizer, identity.normalizerName);
     ValidateTokenizerForUint16(tokenizer);
 
     const std::vector<DiscoveredFile> discovered = DiscoverFiles(config);
@@ -2176,6 +2192,7 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
                     config,
                     identity.normalizerName,
                     identity.modelPath,
+                    identity.manifestPath,
                     unknownTokenId,
                     file,
                     runState,
@@ -2372,7 +2389,9 @@ TokenConversionResult TokenConversionPipeline::Run(const TokenConversionConfig& 
     const auto workerFunction =
         [&](const std::size_t workerSlot)
         {
-            const SharedTokenizer workerTokenizer = SharedTokenizer::LoadFromFile(identity.modelPath);
+            const SharedTokenizer workerTokenizer =
+                SharedTokenizer::LoadFromFile(identity.modelPath, identity.manifestPath);
+            RequireTokenizerNormalizer(workerTokenizer, identity.normalizerName);
             ValidateTokenizerForUint16(workerTokenizer);
             const std::optional<int> workerUnknownTokenId = FindUnknownTokenId(workerTokenizer);
 
