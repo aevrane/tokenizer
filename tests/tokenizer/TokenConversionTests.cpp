@@ -596,6 +596,108 @@ void RunNormalizerFailClosedTest()
     WriteTextFile(config.outputRoot / "progress.json", progress);
     ExpectConversionThrows(config, "Resume must fail when progress.json lacks the matching normalizer_name.");
 }
+
+// Replaces the first `"key": "value"` string value in a manifest; a null replacement removes the whole line.
+std::string RewriteManifestString(std::string manifest, const std::string& key, const std::string* replacement)
+{
+    const std::size_t keyPosition = manifest.find("\"" + key + "\"");
+    AssertTrue(keyPosition != std::string::npos, "Source manifest should declare " + key + ".");
+    if (replacement == nullptr)
+    {
+        const std::size_t lineStart = manifest.rfind('\n', keyPosition) + 1;
+        manifest.erase(lineStart, manifest.find('\n', keyPosition) + 1 - lineStart);
+        return manifest;
+    }
+    const std::size_t firstQuote = manifest.find('"', manifest.find(':', keyPosition));
+    const std::size_t secondQuote = manifest.find('"', firstQuote + 1);
+    manifest.replace(firstQuote + 1, secondQuote - firstQuote - 1, *replacement);
+    return manifest;
+}
+
+// Manifest identity (tokenizer_version / version-specific normalizer / model_sha256) is enforced by the
+// converter before any output is written.
+void RunManifestIdentityFailClosedTest()
+{
+    const std::filesystem::path root = TempRoot("mina_token_conversion_manifest_identity_test");
+    const std::filesystem::path v0002 = V0002TokenizerSourceDirectory();
+    const std::filesystem::path v0001 = BuildFixtureConfig(root).tokenizerRoot / "manifests" / "tokenizer";
+    const std::string v0002Manifest = ReadTextFile(v0002 / "shared_tokenizer.manifest.json");
+    const std::string v0001Manifest = ReadTextFile(v0001 / "shared_tokenizer.manifest.json");
+    AssertTrue(v0001Manifest.find("\"model_sha256\"") == std::string::npos,
+        "The tokenizer-v0001 fixture manifest is expected to be hash-less.");
+
+    Mina::Tokenizer::TokenConversionConfig config;
+    config.inputRoot = root / "input";
+    config.progressIntervalSeconds = 1;
+    config.workerCount = 1;
+    config.resume = false;
+    WriteTextFile(config.inputRoot / "a.txt", "Tabs\tand  spaces\n");
+
+    int caseIndex = 0;
+    auto expectRejected = [&](const std::filesystem::path& source, const std::string& manifest,
+                              const std::string& expectedFragment)
+    {
+        const std::string name = "case" + std::to_string(caseIndex++);
+        const std::filesystem::path shim = root / name / "manifests" / "tokenizer";
+        std::filesystem::create_directories(shim);
+        std::filesystem::copy_file(source / "shared_tokenizer.model", shim / "shared_tokenizer.model",
+            std::filesystem::copy_options::overwrite_existing);
+        WriteTextFile(shim / "shared_tokenizer.manifest.json", manifest);
+        config.tokenizerRoot = root / name;
+        config.outputRoot = root / ("out-" + name);
+        std::string error;
+        try
+        {
+            const Mina::Tokenizer::TokenConversionPipeline pipeline;
+            static_cast<void>(pipeline.Run(config));
+        }
+        catch (const std::exception& exception)
+        {
+            error = exception.what();
+        }
+        AssertTrue(!error.empty(), "Converter must reject manifest expecting '" + expectedFragment + "'.");
+        AssertTrue(error.find(expectedFragment) != std::string::npos,
+            "Converter rejection should mention '" + expectedFragment + "': " + error);
+        AssertTrue(!std::filesystem::exists(config.outputRoot / "progress.json"),
+            "Rejected manifest must not produce a progress file.");
+    };
+
+    const std::string english = "english_project_v1";
+    const std::string run3 = "run3_style_preserving_v1";
+    const std::string uppercaseHash = "D4868CC0D640115853E41F1406E3AA52ECDB45F4D4949F454F761CD695C4D718";
+    const std::string shortHash = "d4868cc0";
+    const std::string nonHex = std::string(63, 'a') + "g";
+    const std::string emptyHash;
+    const std::string wrongHash(64, '0');
+    const std::string unknownVersion = "tokenizer-v0003-abcdef01";
+
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "model_sha256", nullptr), "missing model_sha256");
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "model_sha256", &emptyHash), "invalid model_sha256");
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "model_sha256", &uppercaseHash), "invalid model_sha256");
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "model_sha256", &shortHash), "invalid model_sha256");
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "model_sha256", &nonHex), "invalid model_sha256");
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "model_sha256", &wrongHash), "does not match");
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "normalizer_name", &english),
+        "is incorrect for tokenizer_version");
+    expectRejected(v0001, RewriteManifestString(v0001Manifest, "normalizer_name", &run3),
+        "is incorrect for tokenizer_version");
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "tokenizer_version", nullptr),
+        "missing tokenizer_version");
+    expectRejected(v0002, RewriteManifestString(v0002Manifest, "tokenizer_version", &unknownVersion),
+        "unsupported tokenizer_version");
+
+    // Intact v0002 manifest and hash-less v0001 manifest both convert.
+    const Mina::Tokenizer::TokenConversionPipeline pipeline;
+    config.tokenizerRoot = BuildShimTokenizerRoot(root / "good-v0002", v0002, nullptr);
+    config.outputRoot = root / "out-good-v0002";
+    const Mina::Tokenizer::TokenConversionResult v0002Result = pipeline.Run(config);
+    AssertTrue(v0002Result.completed && v0002Result.normalizerName == run3, "Intact v0002 manifest should convert.");
+    config.tokenizerRoot = BuildShimTokenizerRoot(root / "good-v0001", v0001, nullptr);
+    config.outputRoot = root / "out-good-v0001";
+    const Mina::Tokenizer::TokenConversionResult v0001Result = pipeline.Run(config);
+    AssertTrue(v0001Result.completed && v0001Result.normalizerName == english,
+        "Hash-less v0001 manifest should still convert.");
+}
 }
 
 int main()
@@ -612,6 +714,7 @@ int main()
         RunLegacyNormalizerCompatibilityTest();
         RunStylePreservingRoundTripAllModesTest();
         RunNormalizerFailClosedTest();
+        RunManifestIdentityFailClosedTest();
         std::cout << "token_conversion_tests: all tests passed\n";
         return 0;
     }

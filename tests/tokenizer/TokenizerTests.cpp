@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -913,23 +914,73 @@ void RunSharedTokenizerManifestLoadTest()
     expectLoadFailure(
         manifestJson("  \"normalizer_name\": \"english_project_v1\",\n  \"normalizer_name\": \"run3_style_preserving_v1\""),
         "normalizer_name");
+    const std::string v0001Legacy =
+        "  \"tokenizer_version\": \"tokenizer-v0001\",\n  \"normalizer_name\": \"english_project_v1\"";
+    const std::string v0002Version = "  \"tokenizer_version\": \"tokenizer-v0002-c5a9ebbf\",\n";
+    auto v0002Body = [&](const std::string& normalizer, const std::string& hashLine)
+    {
+        return manifestJson(v0002Version + "  \"normalizer_name\": \"" + normalizer + "\""
+            + (hashLine.empty() ? std::string() : ",\n  \"hashes\": {\n    " + hashLine + "\n  }"));
+    };
     expectLoadFailure(
-        manifestJson("  \"normalizer_name\": \"english_project_v1\",\n  \"tokenizer_type\": \"byte_bpe_v1\""),
+        manifestJson(v0001Legacy + ",\n  \"tokenizer_type\": \"byte_bpe_v1\""),
         "is not a SentencePiece model");
     expectLoadFailure(
-        manifestJson("  \"normalizer_name\": \"english_project_v1\",\n  \"model_sha256\": \""
-            + std::string(64, '0') + "\""),
+        manifestJson(v0001Legacy + ",\n  \"model_sha256\": \"" + std::string(64, '0') + "\""),
         "does not match its manifest");
     expectLoadFailure(
-        manifestJson("  \"normalizer_name\": \"english_project_v1\",\n  \"learned_vocab_size\": 32000"),
+        manifestJson(v0001Legacy + ",\n  \"learned_vocab_size\": 32000"),
         "learned_vocab_size");
     expectLoadFailure(
-        manifestJson("  \"normalizer_name\": \"english_project_v1\",\n  \"special_token_count\": 512"),
+        manifestJson(v0001Legacy + ",\n  \"special_token_count\": 512"),
         "special_token_count");
+
+    // Version-specific identity rules.
+    // Missing / unknown tokenizer_version.
+    expectLoadFailure(manifestJson("  \"normalizer_name\": \"english_project_v1\""), "missing tokenizer_version");
+    expectLoadFailure(
+        manifestJson("  \"tokenizer_version\": \"tokenizer-v0003-abcdef01\",\n  \"normalizer_name\": \"english_project_v1\""),
+        "unsupported tokenizer_version");
+    expectLoadFailure(
+        manifestJson("  \"tokenizer_version\": \"tokenizer-v0002-C5A9EBBF\",\n"
+            "  \"normalizer_name\": \"run3_style_preserving_v1\",\n  \"model_sha256\": \"" + modelHash + "\""),
+        "unsupported tokenizer_version");
+    // v0002: missing hash.
+    expectLoadFailure(v0002Body("run3_style_preserving_v1", ""), "missing model_sha256");
+    // v0002: invalid hash (empty, short, uppercase, non-hex, too long) and valid-but-wrong hash.
+    std::string uppercaseHash = modelHash;
+    for (char& character : uppercaseHash)
+    {
+        character = static_cast<char>(std::toupper(static_cast<unsigned char>(character)));
+    }
+    AssertTrue(uppercaseHash != modelHash, "Model hash should contain hex letters for the uppercase case.");
+    for (const std::string& invalidHash :
+        {std::string(), modelHash.substr(0, 63), uppercaseHash, modelHash.substr(0, 63) + "g", modelHash + "0"})
+    {
+        expectLoadFailure(v0002Body("run3_style_preserving_v1", "\"model_sha256\": \"" + invalidHash + "\""),
+            "invalid model_sha256");
+    }
+    expectLoadFailure(v0002Body("run3_style_preserving_v1", "\"model_sha256\": \"" + std::string(64, '0') + "\""),
+        "does not match its manifest");
+    // Incorrect version-specific normalizer, even with a matching hash.
+    expectLoadFailure(v0002Body("english_project_v1", "\"model_sha256\": \"" + modelHash + "\""),
+        "is incorrect for tokenizer_version");
+    expectLoadFailure(
+        manifestJson("  \"tokenizer_version\": \"tokenizer-v0001\",\n  \"normalizer_name\": \"run3_style_preserving_v1\""),
+        "is incorrect for tokenizer_version");
+    // v0001 with a declared but invalid hash is rejected too.
+    expectLoadFailure(manifestJson(v0001Legacy + ",\n  \"model_sha256\": \"" + uppercaseHash + "\""),
+        "invalid model_sha256");
+
+    // v0001 with a declared, matching hash loads.
+    WriteTextFile(adjacentManifest, manifestJson(v0001Legacy + ",\n  \"model_sha256\": \"" + modelHash + "\""));
+    AssertTrue(Mina::Tokenizer::SharedTokenizer::LoadFromFile(modelPath).GetNormalizerName()
+            == Mina::Tokenizer::kLegacyEnglishNormalizerName,
+        "A v0001 manifest with a matching optional hash should load.");
 
     // Valid legacy manifest (v0001 shape: no model hash) -> legacy normalizer drives Encode.
     WriteTextFile(adjacentManifest,
-        manifestJson("  \"tokenizer_type\": \"sentencepiece_bpe_v1\",\n  \"normalizer_name\": \"english_project_v1\""));
+        manifestJson("  \"tokenizer_type\": \"sentencepiece_bpe_v1\",\n" + v0001Legacy));
     const Mina::Tokenizer::SharedTokenizer legacyTokenizer = Mina::Tokenizer::SharedTokenizer::LoadFromFile(modelPath);
     AssertTrue(legacyTokenizer.GetNormalizerName() == Mina::Tokenizer::kLegacyEnglishNormalizerName,
         "Adjacent manifest should select the legacy normalizer.");
@@ -942,7 +993,8 @@ void RunSharedTokenizerManifestLoadTest()
     std::filesystem::remove(adjacentManifest);
     const std::filesystem::path explicitManifest = root / "elsewhere" / "custom.manifest.json";
     WriteTextFile(explicitManifest, manifestJson(
-        "  \"tokenizer_type\": \"sentencepiece_bpe_v1\",\n  \"normalizer_name\": \"run3_style_preserving_v1\",\n"
+        "  \"tokenizer_type\": \"sentencepiece_bpe_v1\",\n" + v0002Version
+        + "  \"normalizer_name\": \"run3_style_preserving_v1\",\n"
         "  \"hashes\": {\n    \"model_sha256\": \"" + modelHash + "\"\n  }"));
     const Mina::Tokenizer::SharedTokenizer run3Tokenizer =
         Mina::Tokenizer::SharedTokenizer::LoadFromFile(modelPath, explicitManifest);

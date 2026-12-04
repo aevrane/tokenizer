@@ -126,3 +126,28 @@ The reference inspect tools have these hashes:
 - **Pre-existing manifests are read by a narrow parser.** `ExtractManifestString` and `ExtractManifestUnsigned` find keys anywhere in the file and reject duplicates. This is not a full JSON parser.
 - **Unchanged inspect paths in the docs.** The existing inspect examples in `docs/tokenizer.md` still refer to old `C:\Tokenizer\build\Debug` paths.
 - **The inspect tool has no automated tests.** Its `--manifest` behaviour and fail-closed paths were checked manually, as listed above; only the library paths have unit tests.
+
+## Version-specific manifest identity (follow-up)
+
+`ValidateTokenizerManifestIdentity` (SharedTokenizer.h) is now the single rule set used by both
+`SharedTokenizer::LoadFromFile` and the converter's `LoadTokenizerIdentity`:
+
+- `tokenizer_version` is required. It must be `tokenizer-v0001` or `tokenizer-v0002-<8 lowercase hex>`. Any other value fails.
+- `tokenizer-v0001`: `normalizer_name` must be `english_project_v1`. `model_sha256` is optional, so hash-less manifests still load. A declared hash must be 64 lowercase hex and must match.
+- `tokenizer-v0002-*`: `normalizer_name` must be `run3_style_preserving_v1`. `model_sha256` is required, must be 64 lowercase hex, and must match the model bytes.
+- The converter previously accepted a v0002 manifest with no hash, or with `"model_sha256": ""`. It also accepted either normalizer with either version. All of these now fail before any output is written.
+
+Tests: `RunSharedTokenizerManifestLoadTest` (extended) and `RunManifestIdentityFailClosedTest` (new, converter) cover:
+
+- a missing hash, an empty hash, a short hash, an uppercase hash, a non-hex hash and an over-long hash;
+- a valid but wrong hash;
+- the wrong normalizer for each version;
+- a missing version and an unknown version;
+- the v0001 hash-less and hashed load paths.
+
+A mutation check that set `hashRequired = false` for v0002 made both suites fail.
+
+**MINA-Main compatibility:**
+
+- The manifest-identity change is compatible. `build_floor20_v2_production_split.ps1` and `build_floor20_6p7b_extension.ps1` copy the c5a9ebbf manifest and model verbatim into a shim, and that shim passes the new checks.
+- Those scripts are still **incompatible** with this branch's converter for a separate, pre-existing reason. Since 2504761, `token_manifest.json` records `tokenizer_model_hash` as `sha256:d4868cc0…`, but both scripts require `fnv1a64:e62d4d500ba28d7f` and would throw. `TokenizerIdentityGate` and the MINA-Main tests pin the same fnv value. Nothing in MINA-Main was changed.

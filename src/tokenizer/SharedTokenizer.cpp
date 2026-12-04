@@ -403,6 +403,108 @@ std::string NormalizeForTokenizer(const std::string& input, const std::string& n
     throw std::runtime_error("Unsupported tokenizer normalizer: '" + normalizerName + "'");
 }
 
+namespace
+{
+bool IsLowercaseHex(const std::string& value, std::size_t length)
+{
+    if (value.size() != length)
+    {
+        return false;
+    }
+    for (char character : value)
+    {
+        if (!((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f')))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+}
+
+TokenizerManifestIdentity ValidateTokenizerManifestIdentity(
+    const std::string& manifestText,
+    const std::string& actualModelSha256,
+    const std::filesystem::path& manifestPath)
+{
+    TokenizerManifestIdentity identity;
+
+    const std::optional<std::string> normalizerName =
+        ExtractManifestString(manifestText, "normalizer_name", manifestPath);
+    if (!normalizerName || normalizerName->empty())
+    {
+        throw std::runtime_error("Shared tokenizer manifest is missing normalizer_name: " + manifestPath.string());
+    }
+    if (!IsSupportedNormalizerName(*normalizerName))
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest declares an unsupported normalizer_name '" + *normalizerName
+            + "': " + manifestPath.string());
+    }
+    identity.normalizerName = *normalizerName;
+
+    const std::optional<std::string> version = ExtractManifestString(manifestText, "tokenizer_version", manifestPath);
+    if (!version || version->empty())
+    {
+        throw std::runtime_error("Shared tokenizer manifest is missing tokenizer_version: " + manifestPath.string());
+    }
+    identity.tokenizerVersion = *version;
+
+    const std::string v0002Prefix = kTokenizerV0002VersionPrefix;
+    bool hashRequired = false;
+    std::string expectedNormalizer;
+    if (*version == kTokenizerV0001Version)
+    {
+        expectedNormalizer = kLegacyEnglishNormalizerName;
+    }
+    else if (version->rfind(v0002Prefix, 0) == 0 && IsLowercaseHex(version->substr(v0002Prefix.size()), 8))
+    {
+        expectedNormalizer = kStylePreservingNormalizerName;
+        hashRequired = true;
+    }
+    else
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest declares an unsupported tokenizer_version '" + *version
+            + "' (expected tokenizer-v0001 or tokenizer-v0002-<8 hex>): " + manifestPath.string());
+    }
+
+    if (identity.normalizerName != expectedNormalizer)
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest normalizer_name '" + identity.normalizerName
+            + "' is incorrect for tokenizer_version '" + *version + "' (requires '" + expectedNormalizer
+            + "'): " + manifestPath.string());
+    }
+
+    const std::optional<std::string> declaredModelHash =
+        ExtractManifestString(manifestText, "model_sha256", manifestPath);
+    if (!declaredModelHash)
+    {
+        if (hashRequired)
+        {
+            throw std::runtime_error(
+                "Shared tokenizer manifest is missing model_sha256, which is required for " + *version + ": "
+                + manifestPath.string());
+        }
+        return identity;
+    }
+    if (!IsLowercaseHex(*declaredModelHash, 64))
+    {
+        throw std::runtime_error(
+            "Shared tokenizer manifest declares an invalid model_sha256 '" + *declaredModelHash
+            + "' (expected 64 lowercase hex digits): " + manifestPath.string());
+    }
+    if (*declaredModelHash != actualModelSha256)
+    {
+        throw std::runtime_error(
+            "Shared tokenizer model SHA-256 does not match its manifest " + manifestPath.string()
+            + ": expected " + *declaredModelHash + ", actual " + actualModelSha256);
+    }
+    identity.declaredModelSha256 = *declaredModelHash;
+    return identity;
+}
+
 struct SharedTokenizer::Impl
 {
     sentencepiece::SentencePieceProcessor processor;
@@ -448,21 +550,11 @@ SharedTokenizer SharedTokenizer::LoadFromFile(
     }
     const std::string manifestText = ReadBinaryFile(manifestPath, "tokenizer manifest");
 
-    const std::optional<std::string> normalizerName =
-        ExtractManifestString(manifestText, "normalizer_name", manifestPath);
-    if (!normalizerName || normalizerName->empty())
-    {
-        throw std::runtime_error("Shared tokenizer manifest is missing normalizer_name: " + manifestPath.string());
-    }
-    if (!IsSupportedNormalizerName(*normalizerName))
-    {
-        throw std::runtime_error(
-            "Shared tokenizer manifest declares an unsupported normalizer_name '" + *normalizerName
-            + "': " + manifestPath.string());
-    }
+    // Manifest/model identity: version, version-specific normalizer and model_sha256 (required for
+    // tokenizer-v0002-*, optional for hash-less tokenizer-v0001 manifests).
+    const TokenizerManifestIdentity identity =
+        ValidateTokenizerManifestIdentity(manifestText, Sha256Hex(serialized), manifestPath);
 
-    // Manifest/model identity. tokenizer-v0001 manifests carry no model hash; every manifest written by the
-    // v0002 training pipeline does (hashes.model_sha256), and it must match the bytes actually loaded.
     const std::optional<std::string> declaredType =
         ExtractManifestString(manifestText, "tokenizer_type", manifestPath);
     if (declaredType && *declaredType != "sentencepiece_bpe_v1")
@@ -470,18 +562,6 @@ SharedTokenizer SharedTokenizer::LoadFromFile(
         throw std::runtime_error(
             "Shared tokenizer manifest tokenizer_type '" + *declaredType
             + "' is not a SentencePiece model: " + manifestPath.string());
-    }
-    const std::optional<std::string> declaredModelHash =
-        ExtractManifestString(manifestText, "model_sha256", manifestPath);
-    if (declaredModelHash)
-    {
-        const std::string actualModelHash = Sha256Hex(serialized);
-        if (*declaredModelHash != actualModelHash)
-        {
-            throw std::runtime_error(
-                "Shared tokenizer model SHA-256 does not match its manifest " + manifestPath.string()
-                + ": expected " + *declaredModelHash + ", actual " + actualModelHash);
-        }
     }
 
     if (serialized.rfind("MODEL_VERSION\t", 0) == 0)
@@ -491,7 +571,7 @@ SharedTokenizer SharedTokenizer::LoadFromFile(
             + " describes a SentencePiece model, but the model file is a legacy text model: " + modelPath.string());
     }
 
-    SharedTokenizer tokenizer = LoadFromString(serialized, *normalizerName);
+    SharedTokenizer tokenizer = LoadFromString(serialized, identity.normalizerName);
 
     // Shape identity, the only model identity a hash-less (tokenizer-v0001) manifest can offer: a v0001
     // manifest declares 4 special tokens, a v0002 manifest 512, so pairing either with the other's model fails.

@@ -574,30 +574,20 @@ TokenizerIdentity LoadTokenizerIdentity(const std::filesystem::path& tokenizerRo
 
     const std::string manifestText = ReadFile(identity.manifestPath);
     identity.tokenizerId = ExtractJsonString(manifestText, "tokenizer_id");
-    identity.tokenizerVersion = ExtractJsonString(manifestText, "tokenizer_version");
-    identity.tokenizerModelHash = "sha256:" + Sha256FileHex(identity.modelPath);
-    const std::string declaredModelHash = ExtractJsonString(manifestText, "model_sha256");
-    if (!declaredModelHash.empty()
-        && declaredModelHash != identity.tokenizerModelHash.substr(std::string("sha256:").size()))
+    if (identity.tokenizerId.empty())
     {
-        throw std::runtime_error(
-            "Shared tokenizer model SHA-256 does not match its manifest: expected "
-            + declaredModelHash + ", actual " + identity.tokenizerModelHash);
+        throw std::runtime_error("Shared tokenizer manifest is missing tokenizer_id: " + identity.manifestPath.string());
     }
-    identity.normalizerName = ExtractJsonString(manifestText, "normalizer_name");
 
-    if (identity.tokenizerId.empty() || identity.tokenizerVersion.empty())
-    {
-        throw std::runtime_error("Shared tokenizer manifest is missing tokenizer_id or tokenizer_version.");
-    }
-    if (identity.normalizerName.empty())
-    {
-        throw std::runtime_error("Shared tokenizer manifest is missing normalizer_name: " + identity.manifestPath.string());
-    }
-    if (!IsSupportedNormalizerName(identity.normalizerName))
-    {
-        throw std::runtime_error("Shared tokenizer manifest declares an unsupported normalizer_name: " + identity.normalizerName);
-    }
+    // Same version-specific rules as SharedTokenizer::LoadFromFile: tokenizer_version required; v0001 requires
+    // english_project_v1 (model_sha256 optional); v0002 requires run3_style_preserving_v1 and a valid,
+    // matching model_sha256.
+    const std::string actualModelSha256 = Sha256FileHex(identity.modelPath);
+    const TokenizerManifestIdentity manifestIdentity =
+        ValidateTokenizerManifestIdentity(manifestText, actualModelSha256, identity.manifestPath);
+    identity.tokenizerVersion = manifestIdentity.tokenizerVersion;
+    identity.normalizerName = manifestIdentity.normalizerName;
+    identity.tokenizerModelHash = "sha256:" + actualModelSha256;
 
     return identity;
 }

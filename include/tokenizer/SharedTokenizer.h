@@ -34,6 +34,30 @@ bool IsSupportedNormalizerName(const std::string& normalizerName);
 // Dispatches on the tokenizer manifest's normalizer_name. Throws for unknown names (fail closed).
 std::string NormalizeForTokenizer(const std::string& input, const std::string& normalizerName);
 
+inline constexpr const char* kTokenizerV0001Version = "tokenizer-v0001";
+inline constexpr const char* kTokenizerV0002VersionPrefix = "tokenizer-v0002-";
+
+struct TokenizerManifestIdentity
+{
+    std::string tokenizerVersion;
+    std::string normalizerName;
+    // Empty only for a hash-less tokenizer-v0001 manifest.
+    std::string declaredModelSha256;
+};
+
+// Version-specific manifest identity rules, shared by SharedTokenizer::LoadFromFile and the token converter:
+//   tokenizer_version is required: "tokenizer-v0001" or "tokenizer-v0002-<8 lowercase hex>"; anything else fails.
+//   tokenizer-v0001: normalizer_name must be english_project_v1; model_sha256 is optional (hash-less manifests
+//     stay loadable) but, when declared, must be 64 lowercase hex and match.
+//   tokenizer-v0002-*: normalizer_name must be run3_style_preserving_v1; model_sha256 is required, must be
+//     64 lowercase hex, and must equal actualModelSha256.
+// actualModelSha256 is the lowercase hex SHA-256 of the model bytes. Throws std::runtime_error on any violation.
+[[nodiscard]]
+TokenizerManifestIdentity ValidateTokenizerManifestIdentity(
+    const std::string& manifestText,
+    const std::string& actualModelSha256,
+    const std::filesystem::path& manifestPath);
+
 class SharedTokenizer
 {
 public:
@@ -47,8 +71,8 @@ public:
 
 public:
     // Loads modelPath and takes normalizer_name from shared_tokenizer.manifest.json in the same directory.
-    // Fails closed when the manifest is missing, declares no or an unsupported normalizer_name, or its
-    // model identity (tokenizer_type, model_sha256 when declared) does not match the model file.
+    // Fails closed when the manifest is missing, violates ValidateTokenizerManifestIdentity (version,
+    // version-specific normalizer, model_sha256), or its tokenizer_type / vocabulary shape does not match.
     [[nodiscard]]
     static SharedTokenizer LoadFromFile(const std::filesystem::path& modelPath);
 
